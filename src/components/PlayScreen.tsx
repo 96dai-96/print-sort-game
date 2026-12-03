@@ -319,10 +319,10 @@ export function PlayScreen({
 
         {/* 中央：プリントの山 */}
         <div className="relative flex h-full items-center justify-center">
-          <div className="pointer-events-none absolute h-[360px] max-h-[88%] w-[300px] max-w-[92%] -translate-x-1.5 translate-y-2 -rotate-3 rounded-md border border-[#d4cbbd] bg-[#ece6da] shadow-md sm:h-[390px] sm:w-[310px]" />
-          <div className="pointer-events-none absolute h-[360px] max-h-[88%] w-[300px] max-w-[92%] translate-x-1 translate-y-1 rotate-2 rounded-md border border-[#d4cbbd] bg-[#f3efe6] shadow-md sm:h-[390px] sm:w-[310px]" />
+          <div className="pointer-events-none absolute h-[340px] max-h-[82%] w-[285px] max-w-[88%] -translate-x-2 translate-y-2.5 -rotate-3 rounded-[4px] border border-[#d4cbbd] bg-[#ece6da] shadow-md sm:h-[370px] sm:w-[305px]" />
+          <div className="pointer-events-none absolute h-[310px] max-h-[78%] w-[295px] max-w-[90%] translate-x-1.5 translate-y-1 rotate-2 rounded-[4px] border border-[#d4cbbd] bg-[#f3efe6] shadow-md sm:h-[340px] sm:w-[315px]" />
 
-          <div className="relative z-10 h-[360px] max-h-[88%] w-[300px] max-w-[92%] sm:h-[390px] sm:w-[310px]">
+          <div className="relative z-10 flex h-full w-full items-center justify-center">
             <PrintCard
               key={currentPrint.id}
               item={currentPrint}

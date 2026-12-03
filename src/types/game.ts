@@ -11,30 +11,31 @@ export type PrintTheme =
   | "theme-memo"
   | "theme-scrap";
 
-/** スタンプの色バリアント */
-export type StampColor = "stamp-red" | "stamp-blue" | "stamp-orange";
+/** プリントの紙サイズ種別（実物のばらつきを表現） */
+export type PaperSize = "a4" | "flyer" | "slip" | "receipt" | "memo";
 
-/** プリント上に表示するスタンプ */
-export interface PrintStamp {
-  readonly text: string;
-  readonly color: StampColor;
-}
-
-/** 出題される1枚のプリントデータ */
+/** 出題される1枚のプリントデータ（ラベル類を排し実物の文書構成に近づけた型） */
 export interface PrintItem {
   readonly id: string;
   readonly answer: SortChoice;
   readonly tricky: boolean;
   readonly theme: PrintTheme;
-  readonly category: string;
-  readonly stamp: PrintStamp | null;
-  readonly icon: string;
+  readonly size: PaperSize;
+  /** 文書右上の発行日や宛先など（例：保護者各位、2026年11月） */
+  readonly headerMeta: string | null;
+  /** 文書タイトル */
   readonly title: string;
-  readonly dateLabel: string | null;
-  readonly dateValue: string | null;
-  readonly body: string;
+  /** 書類内の要項・明細行（期限・金額・日時などが本文に自然に溶け込む） */
+  readonly metaLines: readonly string[];
+  /** 本文段落（複数行） */
+  readonly bodyLines: readonly string[];
+  /** ひっかけ用の手書き付箋メモ */
   readonly stickyNote?: string;
+  /** トナー切れ等の印刷ミス表現（右半分がかすれる） */
+  readonly fadedPrint?: boolean;
+  /** 発行元・差出人 */
   readonly footer: string;
+  /** 誤答時のツッコミメッセージ */
   readonly missMsg: string;
 }
 

@@ -29,3 +29,8 @@ test-results/
 
 # Vercel
 .vercel/
+
+# Local developer-only views (never commit)
+dev.html
+dev/
+.vite/

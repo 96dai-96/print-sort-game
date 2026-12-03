@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+/* =========================================
+   プリント仕分け大作戦（仮） カスタムスタイル
+   ========================================= */
+
+:root {
+  --desk-bg-1: #efe7da;
+  --desk-bg-2: #dfd1bc;
+  --paper-shadow: 0 12px 28px rgba(45, 34, 20, 0.18), 0 2px 6px rgba(45, 34, 20, 0.12);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+  color: #2c2a29;
+  background: radial-gradient(circle at 50% 35%, var(--desk-bg-1), var(--desk-bg-2));
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.desk-fever-bg {
+  background: radial-gradient(circle at 50% 40%, #fff4cc, #f2d68a);
+}
+
+.paper-shadow {
+  box-shadow: var(--paper-shadow);
+}
+
+/* プリントのテーマ別デザイン */
+.theme-official {
+  background-color: #ffffff;
+  border-top: 6px solid #34495e;
+}
+
+.theme-invoice {
+  background-color: #fdfeff;
+  border-top: 6px solid #2471a3;
+  background-image: linear-gradient(transparent 95%, rgba(36, 113, 163, 0.08) 95%);
+  background-size: 100% 24px;
+}
+
+.theme-flyer {
+  background-color: #fffdf0;
+  border: 3px dashed #e67e22;
+}
+
+.theme-memo {
+  background-color: #fffef5;
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent 23px,
+    #e8e4d5 23px,
+    #e8e4d5 24px
+  );
+  border-left: 6px solid #d4ac0d;
+}
+
+.theme-scrap {
+  background-color: #f0eee9;
+  border: 1px solid #c5bfb5;
+}
+
+/* ひっかけ用の黄色い付箋 */
+.sticky-note {
+  background: #fff380;
+  color: #3b2f00;
+  box-shadow: 2px 4px 10px rgba(0, 0, 0, 0.18);
+  transform: rotate(-3deg);
+  border-left: 4px solid #e6c200;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(-50%); }
+  20% { transform: translateX(calc(-50% - 8px)); }
+  40% { transform: translateX(calc(-50% + 8px)); }
+  60% { transform: translateX(calc(-50% - 5px)); }
+  80% { transform: translateX(calc(-50% + 5px)); }
+}
+
+.animate-toast-shake {
+  animation: shake 0.35s ease;
+}

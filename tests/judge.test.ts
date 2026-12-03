@@ -13,20 +13,18 @@ import {
   formatOffsetDate,
   generateNextPrint
 } from "../src/domain/printGenerator";
-import type { PrintItem } from "../src/types/game";
+import type { PaperSize, PrintItem } from "../src/types/game";
 
 const sampleKeepPrint: PrintItem = {
   id: "test-1",
   answer: "keep",
   tricky: false,
   theme: "theme-official",
-  category: "提出物",
-  stamp: { text: "要提出", color: "stamp-red" },
-  icon: "📝",
-  title: "進路希望調査票",
-  dateLabel: "提出期限",
-  dateValue: "12月10日",
-  body: "テスト本文",
+  size: "a4",
+  headerMeta: "保護者各位",
+  title: "進路希望調査票のご提出について",
+  metaLines: ["提出締切：12月10日"],
+  bodyLines: ["テスト本文1行目", "テスト本文2行目"],
   footer: "担任",
   missMsg: "大事な書類を捨てた！"
 };
@@ -35,6 +33,7 @@ const sampleTrickyPrint: PrintItem = {
   ...sampleKeepPrint,
   id: "test-2",
   tricky: true,
+  size: "flyer",
   title: "ラーメンチラシ（裏にパスワード）"
 };
 
@@ -106,6 +105,13 @@ describe("judge ドメインロジック", () => {
 
 describe("printGenerator ドメインロジック", () => {
   const fixedDate = new Date(2026, 11, 3); // 2026年12月3日
+  const validSizes: readonly PaperSize[] = [
+    "a4",
+    "flyer",
+    "slip",
+    "receipt",
+    "memo"
+  ];
 
   it("基準日からのオフセット日付が正しく整形される", () => {
     expect(formatOffsetDate(fixedDate, 0)).toBe("12月3日");
@@ -117,6 +123,14 @@ describe("printGenerator ドメインロジック", () => {
     for (let i = 0; i < 20; i += 1) {
       const item = generateNextPrint(fixedDate, 0, null);
       expect(item.tricky).toBe(false);
+    }
+  });
+
+  it("生成されるプリントは有効な紙サイズと複数行の本文を持つ", () => {
+    for (let i = 0; i < 30; i += 1) {
+      const item = generateNextPrint(fixedDate, 10, null);
+      expect(validSizes).toContain(item.size);
+      expect(item.bodyLines.length).toBeGreaterThanOrEqual(2);
     }
   });
 });

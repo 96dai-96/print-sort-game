@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { PrintItem, SortChoice } from "../types/game";
+import type { PaperSize, PrintItem, SortChoice } from "../types/game";
 
 const SWIPE_THRESHOLD = 80;
 
@@ -10,13 +10,20 @@ interface PrintCardProps {
   readonly onDragDirectionChange: (dir: SortChoice | null) => void;
 }
 
-const STAMP_STYLE_MAP = {
-  "stamp-red": "text-[#c93b2b] border-[#c93b2b] bg-[#fff5f4]",
-  "stamp-blue": "text-[#21618c] border-[#21618c] bg-[#f0f8ff]",
-  "stamp-orange": "text-[#d35400] border-[#d35400] bg-[#fff7ed]"
-} as const;
+/**
+ * 紙種別ごとのリアルなサイズ定義
+ * 固定高さ(h-)ではなく min-h- + h-auto を使うことで、文量が多いカードでも文字見切れを防ぐ
+ */
+const PAPER_SIZE_CLASS: Record<PaperSize, string> = {
+  a4: "w-[295px] sm:w-[320px] min-h-[340px] rounded-[4px] px-5 py-3.5",
+  flyer: "w-[315px] sm:w-[350px] min-h-[310px] rounded-[3px] px-4 py-3.5",
+  slip: "w-[315px] sm:w-[355px] min-h-[250px] rounded-[4px] px-4 py-3",
+  receipt:
+    "w-[232px] sm:w-[252px] min-h-[330px] rounded-[2px] px-3.5 py-3.5 font-mono",
+  memo: "w-[265px] sm:w-[290px] min-h-[245px] rounded-[3px] px-4 py-3"
+};
 
-/** ドラッグ／スワイプ操作に対応したプリントカードコンポーネント */
+/** ドラッグ／スワイプ操作に対応した実物風プリントカードコンポーネント */
 export function PrintCard({
   item,
   disabled,
@@ -70,6 +77,10 @@ export function PrintCard({
   const keepOpacity = dragOffset.x > 10 ? ratio : 0;
   const rotate = dragOffset.x * 0.06;
 
+  const isReceipt = item.size === "receipt";
+  const isFlyer = item.theme === "theme-flyer";
+  const isScrap = item.theme === "theme-scrap";
+
   return (
     <article
       onPointerDown={handlePointerDown}
@@ -82,77 +93,109 @@ export function PrintCard({
           ? "none"
           : "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)"
       }}
-      className={`paper-shadow ${item.theme} relative flex h-full w-full cursor-grab touch-none flex-col overflow-hidden rounded-md border border-[#d5ccbe] p-4 active:cursor-grabbing`}
+      className={`paper-shadow ${item.theme} ${PAPER_SIZE_CLASS[item.size]} relative flex h-auto max-h-[90%] max-w-[94vw] cursor-grab touch-none flex-col border border-[#d5ccbe] active:cursor-grabbing`}
     >
-      {/* ドラッグ時プレビュースタンプ */}
+      {/* ドラッグ時プレビュースタンプ（操作中のみ出現） */}
       <div
         style={{ opacity: trashOpacity }}
-        className="pointer-events-none absolute right-4 top-5 z-20 rotate-12 rounded-lg border-4 border-[#d94336] bg-white/90 px-3 py-1 text-xl font-black tracking-wider text-[#d94336]"
+        className="pointer-events-none absolute right-3 top-4 z-20 rotate-12 rounded-lg border-4 border-[#d94336] bg-white/90 px-2.5 py-0.5 text-lg font-black tracking-wider text-[#d94336]"
       >
         捨てる！
       </div>
       <div
         style={{ opacity: keepOpacity }}
-        className="pointer-events-none absolute left-4 top-5 z-20 -rotate-12 rounded-lg border-4 border-[#1f7a5c] bg-white/90 px-3 py-1 text-xl font-black tracking-wider text-[#1f7a5c]"
+        className="pointer-events-none absolute left-3 top-4 z-20 -rotate-12 rounded-lg border-4 border-[#1f7a5c] bg-white/90 px-2.5 py-0.5 text-lg font-black tracking-wider text-[#1f7a5c]"
       >
         保管！
       </div>
 
-      {/* 上部カテゴリ＆スタンプ */}
-      <div className="mb-2 flex items-center justify-between gap-2 text-xs font-bold">
-        <span className="rounded bg-[#ece8df] px-2 py-0.5 text-[#554f47]">
-          {item.category}
-        </span>
-        {item.stamp && (
-          <span
-            className={`rounded border-[1.5px] px-1.5 py-0.5 text-[11px] font-black ${STAMP_STYLE_MAP[item.stamp.color]}`}
-          >
-            {item.stamp.text}
-          </span>
-        )}
-      </div>
-
-      {/* アイコン＆タイトル */}
-      <div className="my-1 text-center text-4xl leading-none">{item.icon}</div>
-      <h3
-        className={`mb-2.5 border-b-2 pb-2 text-center text-lg font-black leading-snug ${
-          item.theme === "theme-flyer"
-            ? "border-[#f5cba7] text-[#c0392b]"
-            : item.theme === "theme-scrap"
-              ? "border-[#d8d3ca] italic text-[#666]"
-              : "border-[#e6dfd5] text-[#1f1d1b]"
-        }`}
+      {/* 紙面本文エリア（トナー切れ表現時は右半分が徐々にかすれる） */}
+      <div
+        className="flex flex-1 flex-col"
+        style={
+          item.fadedPrint
+            ? {
+                WebkitMaskImage:
+                  "linear-gradient(90deg, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.45) 55%, rgba(0,0,0,0.06) 100%)",
+                maskImage:
+                  "linear-gradient(90deg, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.45) 55%, rgba(0,0,0,0.06) 100%)"
+              }
+            : undefined
+        }
       >
-        {item.title}
-      </h3>
+        {/* 文書右上の発行元・番号等の控えめなメタ情報 */}
+        {item.headerMeta && (
+          <div className="mb-1 text-right text-[10px] font-medium tracking-wide text-[#6b655e]">
+            {item.headerMeta}
+          </div>
+        )}
 
-      {/* 日付欄 */}
-      {item.dateLabel && item.dateValue && (
-        <div className="mb-2.5 rounded-lg border border-[#d7cbb8] bg-[#f8f5ef] px-2.5 py-1.5 text-center text-sm font-extrabold text-[#332e29]">
-          {item.dateLabel}：
-          <span className="ml-1 text-base text-[#b83227]">
-            {item.dateValue}
-          </span>
+        {/* 文書タイトル */}
+        <h3
+          className={`mb-2 pb-1.5 leading-snug ${
+            isReceipt
+              ? "border-b border-dashed border-[#9e978e] text-center text-sm font-bold tracking-widest text-[#2b241d]"
+              : isFlyer
+                ? "border-b-2 border-[#f5cba7] text-center text-[14.5px] font-black text-[#b83227]"
+                : isScrap
+                  ? "border-b border-[#d5cfc5] text-left text-sm font-bold italic text-[#555]"
+                  : "border-b border-[#cfc7ba] text-center text-[14.5px] font-bold tracking-wide text-[#1f1d1b]"
+          }`}
+        >
+          {item.title}
+        </h3>
+
+        {/* 書類内の要項・明細行 */}
+        {item.metaLines.length > 0 && (
+          <div
+            className={`mb-2 flex flex-col gap-0.5 text-[11px] leading-snug ${
+              isReceipt
+                ? "border-b border-dashed border-[#9e978e] pb-1.5 text-[#2c2a29]"
+                : "rounded bg-[#f7f4ee]/90 px-2.5 py-1.5 font-semibold text-[#332e29]"
+            }`}
+          >
+            {item.metaLines.map((line, idx) => (
+              <div key={idx} className="break-words">
+                {line}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* 本文段落（複数行） */}
+        <div
+          className={`flex flex-1 flex-col gap-1.5 text-[#3c3834] ${
+            isReceipt
+              ? "text-[11px] leading-[1.45]"
+              : "text-[11.5px] leading-[1.5]"
+          }`}
+        >
+          {item.bodyLines.map((paragraph, idx) => (
+            <p key={idx} className="break-words whitespace-pre-line">
+              {paragraph}
+            </p>
+          ))}
         </div>
-      )}
-
-      {/* 本文 */}
-      <p className="flex-1 text-sm leading-relaxed text-[#4a4540]">
-        {item.body}
-      </p>
-
-      {/* 差出人フッター */}
-      <div className="mt-2 text-right text-xs text-[#8c857b]">
-        {item.footer}
       </div>
 
-      {/* ひっかけ付箋メモ */}
+      {/* ひっかけ用の黄色い付箋メモ（本文の下に配置し絶対に重ならないようにする） */}
       {item.stickyNote && (
-        <div className="sticky-note absolute bottom-3.5 right-3 z-10 w-44 p-2.5 text-xs font-extrabold leading-snug">
-          <div className="mb-0.5 text-[10px] text-[#8a6d00]">📌 付箋メモ</div>
+        <div className="sticky-note mt-2.5 self-end w-52 max-w-full p-2 text-[11px] font-extrabold leading-snug">
+          <div className="mb-0.5 text-[9.5px] text-[#8a6d00]">📌 付箋メモ</div>
           {item.stickyNote}
         </div>
       )}
+
+      {/* 差出人・発行元フッター */}
+      <div
+        className={`mt-2 pt-1.5 text-[10px] text-[#787168] ${
+          isReceipt
+            ? "border-t border-dashed border-[#9e978e] text-center"
+            : "border-t border-[#ece6dc] text-right"
+        }`}
+      >
+        {item.footer}
+      </div>
     </article>
   );
 }

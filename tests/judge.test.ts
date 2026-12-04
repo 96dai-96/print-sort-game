@@ -11,6 +11,7 @@ import {
 import {
   formatLastYearDate,
   formatOffsetDate,
+  generateAllPrints,
   generateNextPrint
 } from "../src/domain/printGenerator";
 import type { PaperSize, PrintItem } from "../src/types/game";
@@ -126,11 +127,13 @@ describe("printGenerator ドメインロジック", () => {
     }
   });
 
-  it("生成されるプリントは有効な紙サイズと複数行の本文を持つ", () => {
-    for (let i = 0; i < 30; i += 1) {
-      const item = generateNextPrint(fixedDate, 10, null);
+  it("全23パターンのプリントが有効なサイズ・複数行本文・ビジュアルパーツを持つ", () => {
+    const all = generateAllPrints(fixedDate);
+    expect(all.length).toBe(23);
+    for (const item of all) {
       expect(validSizes).toContain(item.size);
       expect(item.bodyLines.length).toBeGreaterThanOrEqual(2);
+      expect(item.visual).toBeDefined();
     }
   });
 });

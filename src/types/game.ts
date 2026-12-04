@@ -14,6 +14,74 @@ export type PrintTheme =
 /** プリントの紙サイズ種別（実物のばらつきを表現） */
 export type PaperSize = "a4" | "flyer" | "slip" | "receipt" | "memo";
 
+/** プリント内の構造化ビジュアル要素（図・表・記入欄・バーコード等） */
+export type PrintVisualBlock =
+  | {
+      readonly kind: "form-cutout";
+      readonly cutLabel: string;
+      readonly checkboxes?: readonly string[];
+      readonly fields: readonly string[];
+      readonly showSeal: boolean;
+    }
+  | {
+      readonly kind: "barcode-slip";
+      readonly amountLabel: string;
+      readonly amountValue: string;
+      readonly codeText: string;
+    }
+  | {
+      readonly kind: "qr-notice";
+      readonly checkItems: readonly string[];
+      readonly qrCaption: string;
+    }
+  | {
+      readonly kind: "table";
+      readonly headers: readonly string[];
+      readonly rows: readonly (readonly string[])[];
+      readonly sealText?: string;
+    }
+  | {
+      readonly kind: "map-diagram";
+      readonly stationLabel: string;
+      readonly venueLabel: string;
+      readonly checklist: readonly string[];
+    }
+  | {
+      readonly kind: "floorplan";
+      readonly specLabel: string;
+    }
+  | {
+      readonly kind: "gift-voucher";
+      readonly amountText: string;
+      readonly serialNo: string;
+      readonly issuerSeal: string;
+    }
+  | {
+      readonly kind: "coupon-box";
+      readonly headline: string;
+      readonly subline: string;
+      readonly badge?: string;
+      readonly illustration: "pizza" | "ramen" | "mart" | "festival" | "stone" | "water";
+    }
+  | {
+      readonly kind: "contract-seal";
+      readonly landlord: string;
+      readonly tenantLabel: string;
+    }
+  | {
+      readonly kind: "receipt-barcode";
+      readonly codeText: string;
+    }
+  | {
+      readonly kind: "doodle-svg";
+    }
+  | {
+      readonly kind: "account-box";
+      readonly rows: readonly { readonly label: string; readonly value: string }[];
+      readonly steps: readonly string[];
+      readonly completed?: boolean;
+    };
+
 /** 出題される1枚のプリントデータ（ラベル類を排し実物の文書構成に近づけた型） */
 export interface PrintItem {
   readonly id: string;
@@ -29,6 +97,8 @@ export interface PrintItem {
   readonly metaLines: readonly string[];
   /** 本文段落（複数行） */
   readonly bodyLines: readonly string[];
+  /** 図・表・記入欄・バーコード等の実物パーツ */
+  readonly visual?: PrintVisualBlock;
   /** ひっかけ用の手書き付箋メモ */
   readonly stickyNote?: string;
   /** トナー切れ等の印刷ミス表現（右半分がかすれる） */

@@ -8,6 +8,12 @@ import { formatOffsetDate, generateNextPrint } from "../domain/printGenerator";
 import { soundEngine } from "../domain/sound";
 import type { GameResult, PrintItem, SortChoice } from "../types/game";
 import { PrintCard } from "./PrintCard";
+import {
+  SortedPilesBackdrop,
+  type SortedPaperRecord
+} from "./SortedPilesBackdrop";
+
+const MAX_VISIBLE_PILE_ITEMS = 30;
 
 interface PlayScreenProps {
   readonly soundEnabled: boolean;
@@ -39,6 +45,10 @@ export function PlayScreen({
   const [dragDir, setDragDir] = useState<SortChoice | null>(null);
   const [flashZone, setFlashZone] = useState<SortChoice | null>(null);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
+  const [trashPile, setTrashPile] = useState<SortedPaperRecord[]>([]);
+  const [keepPile, setKeepPile] = useState<SortedPaperRecord[]>([]);
+  const [trashTotal, setTrashTotal] = useState(0);
+  const [keepTotal, setKeepTotal] = useState(0);
 
   // 非同期ループやキーボードイベントから最新値を安全に参照するためのRef
   const statsRef = useRef({
@@ -79,7 +89,7 @@ export function PlayScreen({
 
     const tick = (now: number) => {
       if (statsRef.current.finished) return;
-      const dt = (now - lastTime) / 1000;
+      const dt = Math.max(0, (now - lastTime) / 1000);
       lastTime = now;
       statsRef.current.timeLeft = Math.max(0, statsRef.current.timeLeft - dt);
       setTimeLeft(statsRef.current.timeLeft);
@@ -123,6 +133,35 @@ export function PlayScreen({
       }
       setFlashZone(choice);
       flashTimerRef.current = window.setTimeout(() => setFlashZone(null), 160);
+
+      // 背景の仕分け済みプリント山へ追加
+      if (choice === "trash") {
+        const record: SortedPaperRecord = {
+          id: `${item.id}-trash`,
+          side: "trash",
+          theme: item.theme,
+          size: item.size,
+          title: item.title,
+          rotation: Math.round((Math.random() * 52 - 26) * 10) / 10,
+          offsetX: Math.round(Math.random() * 28 - 10)
+        };
+        setTrashTotal((c) => c + 1);
+        setTrashPile((prev) =>
+          [...prev, record].slice(-MAX_VISIBLE_PILE_ITEMS)
+        );
+      } else {
+        const record: SortedPaperRecord = {
+          id: `${item.id}-keep`,
+          side: "keep",
+          theme: item.theme,
+          size: item.size,
+          title: item.title,
+          rotation: Math.round((Math.random() * 8 - 4) * 10) / 10,
+          offsetX: Math.round(Math.random() * 8 - 4)
+        };
+        setKeepTotal((c) => c + 1);
+        setKeepPile((prev) => [...prev, record].slice(-MAX_VISIBLE_PILE_ITEMS));
+      }
 
       statsRef.current.totalSorted += 1;
 
@@ -194,10 +233,7 @@ export function PlayScreen({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleChoice]);
 
-  const timePercent = Math.max(
-    0,
-    Math.min(100, (timeLeft / GAME_DURATION_SEC) * 100)
-  );
+  const timeRatio = Math.max(0, Math.min(1, timeLeft / GAME_DURATION_SEC));
   const isDanger = timeLeft <= 10.0;
   const activeTrash = dragDir === "trash" || flashZone === "trash";
   const activeKeep = dragDir === "keep" || flashZone === "keep";
@@ -224,7 +260,7 @@ export function PlayScreen({
         </div>
 
         {/* 残り時間バー */}
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-baseline justify-center gap-1">
             <span className="text-xs font-bold text-[#6b655e]">残り</span>
             <span
@@ -236,10 +272,10 @@ export function PlayScreen({
             </span>
             <span className="text-xs font-bold text-[#6b655e]">秒</span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[#e6dfd4]">
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#e6dfd4]">
             <div
-              style={{ width: `${timePercent}%` }}
-              className={`h-full rounded-full transition-[width] duration-75 ${
+              style={{ transform: `scaleX(${timeRatio})` }}
+              className={`h-full w-full origin-left rounded-full ${
                 isDanger
                   ? "bg-gradient-to-r from-[#d94336] to-[#f07167]"
                   : "bg-gradient-to-r from-[#27ae60] to-[#52c480]"
@@ -269,27 +305,10 @@ export function PlayScreen({
         </div>
       </header>
 
-      {/* コンボ・フィーバー帯 */}
-      <div className="flex min-h-[28px] items-center justify-center gap-2">
-        {combo >= 2 && (
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-[#2b241d] px-3 py-0.5 text-xs font-extrabold text-white">
-            <span>{combo} COMBO</span>
-            <span className="rounded-full bg-[#e69d24] px-1.5 py-0.5 text-[10px] text-[#2b241d]">
-              x{getComboMultiplier(combo).toFixed(1)}
-            </span>
-          </div>
-        )}
-        {isFever && (
-          <div className="rounded-full bg-gradient-to-r from-[#e67e22] via-[#f1c40f] to-[#e67e22] px-3.5 py-0.5 text-xs font-black text-[#2b1d00] shadow-sm">
-            ✨ 片付けゾーン突入！ スコア 2倍 ✨
-          </div>
-        )}
-      </div>
-
       {/* フィードバックトースト */}
       {feedback && (
         <div
-          className={`pointer-events-none absolute left-1/2 top-28 z-40 max-w-[90%] -translate-x-1/2 rounded-xl px-4 py-2 text-center text-xs font-extrabold text-white shadow-lg sm:text-sm ${
+          className={`pointer-events-none absolute left-1/2 top-24 z-40 max-w-[90%] -translate-x-1/2 rounded-xl px-4 py-2 text-center text-xs font-extrabold text-white shadow-lg sm:text-sm ${
             feedback.ok
               ? "bg-[#1f7a5c]"
               : "animate-toast-shake bg-[#c93b2b]"
@@ -299,30 +318,45 @@ export function PlayScreen({
         </div>
       )}
 
-      {/* メイン机エリア */}
-      <main className="grid min-h-0 flex-1 grid-cols-1 items-center gap-3 md:grid-cols-[128px_1fr_128px]">
-        {/* 左：不要ドロップゾーン */}
-        <div
-          className={`hidden h-56 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed p-3 text-center transition md:flex ${
-            activeTrash
-              ? "scale-105 border-[#d94336] bg-[#d94336]/20 text-[#d94336]"
-              : "border-[#d94336]/40 bg-[#d94336]/8 text-[#d94336]"
-          }`}
-        >
-          <div className="text-4xl leading-none">🗑️</div>
-          <div className="text-lg font-black">不要</div>
-          <div className="text-xs font-bold opacity-85">シュレッダー</div>
-          <div className="mt-1 rounded bg-white/80 px-2 py-0.5 text-[11px] font-extrabold">
-            ← / A
-          </div>
+      {/* メイン木目テーブルエリア（厚みエッジ＋床への落ち影で立体的な机を表現） */}
+      <main
+        className={`wood-table-surface relative mb-1.5 flex min-h-0 flex-1 flex-col items-center justify-end overflow-hidden rounded-2xl px-2 pb-2.5 pt-2 transition-all duration-300 ${
+          isFever ? "wood-table-fever" : ""
+        }`}
+      >
+        {/* コンボ・フィーバー帯（テーブル上中央のオーバーレイにして縦スペースを確保） */}
+        <div className="pointer-events-none absolute left-1/2 top-2 z-30 flex -translate-x-1/2 flex-col items-center gap-1">
+          {combo >= 2 && (
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#2b241d]/95 px-3 py-0.5 text-xs font-extrabold text-white shadow-sm">
+              <span>{combo} COMBO</span>
+              <span className="rounded-full bg-[#e69d24] px-1.5 py-0.5 text-[10px] text-[#2b241d]">
+                x{getComboMultiplier(combo).toFixed(1)}
+              </span>
+            </div>
+          )}
+          {isFever && (
+            <div className="whitespace-nowrap rounded-full bg-gradient-to-r from-[#e67e22] via-[#f1c40f] to-[#e67e22] px-3 py-0.5 text-[11px] font-black text-[#2b1d00] shadow-sm">
+              ✨ 片付けゾーン！ スコア2倍 ✨
+            </div>
+          )}
         </div>
 
-        {/* 中央：プリントの山 */}
-        <div className="relative flex h-full items-center justify-center">
-          <div className="pointer-events-none absolute h-[340px] max-h-[82%] w-[285px] max-w-[88%] -translate-x-2 translate-y-2.5 -rotate-3 rounded-[4px] border border-[#d4cbbd] bg-[#ece6da] shadow-md sm:h-[370px] sm:w-[305px]" />
-          <div className="pointer-events-none absolute h-[310px] max-h-[78%] w-[295px] max-w-[90%] translate-x-1.5 translate-y-1 rotate-2 rounded-[4px] border border-[#d4cbbd] bg-[#f3efe6] shadow-md sm:h-[340px] sm:w-[315px]" />
+        {/* 背景：テーブル奥側の3Dプリント紙束＋上部の「不要」「必要」紙札 */}
+        <SortedPilesBackdrop
+          trashPile={trashPile}
+          keepPile={keepPile}
+          trashTotal={trashTotal}
+          keepTotal={keepTotal}
+          activeTrash={activeTrash}
+          activeKeep={activeKeep}
+        />
 
-          <div className="relative z-10 flex h-full w-full items-center justify-center">
+        {/* 中央手前（下側）：仕分け対象のプリント山（奥の紙札・紙束が見えるよう下寄せ＆適度なサイズ感） */}
+        <div className="relative z-10 flex w-full items-end justify-center pb-0.5 pt-20 sm:pt-24">
+          <div className="pointer-events-none absolute bottom-1 h-[250px] w-[275px] max-w-[86%] -translate-x-2 -rotate-2 rounded-[4px] border border-[#cfc5b5] bg-[#ebe4d6] shadow-md sm:h-[285px] sm:w-[295px]" />
+          <div className="pointer-events-none absolute bottom-2 h-[245px] w-[280px] max-w-[88%] translate-x-1.5 rotate-1 rounded-[4px] border border-[#cfc5b5] bg-[#f4efe5] shadow-md sm:h-[280px] sm:w-[300px]" />
+
+          <div className="relative z-10 flex w-full origin-bottom scale-[0.92] items-end justify-center sm:scale-[0.96]">
             <PrintCard
               key={currentPrint.id}
               item={currentPrint}
@@ -330,22 +364,6 @@ export function PlayScreen({
               onChoice={handleChoice}
               onDragDirectionChange={setDragDir}
             />
-          </div>
-        </div>
-
-        {/* 右：必要ドロップゾーン */}
-        <div
-          className={`hidden h-56 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed p-3 text-center transition md:flex ${
-            activeKeep
-              ? "scale-105 border-[#1f7a5c] bg-[#1f7a5c]/20 text-[#1f7a5c]"
-              : "border-[#1f7a5c]/40 bg-[#1f7a5c]/8 text-[#1f7a5c]"
-          }`}
-        >
-          <div className="text-4xl leading-none">📁</div>
-          <div className="text-lg font-black">必要</div>
-          <div className="text-xs font-bold opacity-85">保管ファイル</div>
-          <div className="mt-1 rounded bg-white/80 px-2 py-0.5 text-[11px] font-extrabold">
-            → / D
           </div>
         </div>
       </main>

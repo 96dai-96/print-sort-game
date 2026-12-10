@@ -28,6 +28,7 @@ export type PrintVisualBlock =
       readonly amountLabel: string;
       readonly amountValue: string;
       readonly codeText: string;
+      readonly paidStamp?: string;
     }
   | {
       readonly kind: "qr-notice";

@@ -181,7 +181,7 @@ export function PrintVisual({ visual }: PrintVisualProps) {
 
     case "barcode-slip":
       return (
-        <div className="mt-2 rounded border border-[#2471a3]/60 bg-white p-2">
+        <div className="relative mt-2 rounded border border-[#2471a3]/60 bg-white p-2">
           <div className="mb-1.5 flex items-center justify-between border-b border-[#d4e6f1] pb-1">
             <span className="text-[10px] font-bold text-[#2471a3]">
               {visual.amountLabel}
@@ -190,10 +190,23 @@ export function PrintVisual({ visual }: PrintVisualProps) {
               {visual.amountValue}
             </span>
           </div>
-          <BarcodeSvg />
-          <div className="mt-0.5 text-center font-mono text-[8.5px] tracking-widest text-[#554f47]">
-            {visual.codeText}
-          </div>
+          {visual.paidStamp ? (
+            <div className="flex items-center justify-between py-1">
+              <span className="font-mono text-[9px] tracking-wider text-[#6b655e]">
+                {visual.codeText}
+              </span>
+              <span className="flex h-9 w-9 rotate-[-10deg] items-center justify-center rounded-full border-2 border-[#c93b2b]/85 bg-white text-[9px] font-black text-[#c93b2b]">
+                {visual.paidStamp}
+              </span>
+            </div>
+          ) : (
+            <>
+              <BarcodeSvg />
+              <div className="mt-0.5 text-center font-mono text-[8.5px] tracking-widest text-[#554f47]">
+                {visual.codeText}
+              </div>
+            </>
+          )}
         </div>
       );
 

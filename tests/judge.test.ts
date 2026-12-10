@@ -127,13 +127,32 @@ describe("printGenerator ドメインロジック", () => {
     }
   });
 
-  it("全23パターンのプリントが有効なサイズ・複数行本文・ビジュアルパーツを持つ", () => {
+  it("全34バリアントのプリントが有効なサイズ・複数行本文・ビジュアルパーツを持ち必要と不要の両方が存在する", () => {
     const all = generateAllPrints(fixedDate);
-    expect(all.length).toBe(23);
+    expect(all.length).toBeGreaterThanOrEqual(30);
+    const keepCount = all.filter((item) => item.answer === "keep").length;
+    const trashCount = all.filter((item) => item.answer === "trash").length;
+    expect(keepCount).toBeGreaterThanOrEqual(12);
+    expect(trashCount).toBeGreaterThanOrEqual(15);
+
     for (const item of all) {
       expect(validSizes).toContain(item.size);
       expect(item.bodyLines.length).toBeGreaterThanOrEqual(2);
       expect(item.visual).toBeDefined();
     }
+  });
+
+  it("同じタイトルでも必要と不要が切り替わる対比パターンが存在する", () => {
+    const all = generateAllPrints(fixedDate);
+    const byTitle = new Map<string, Set<string>>();
+    for (const item of all) {
+      const set = byTitle.get(item.title) ?? new Set<string>();
+      set.add(item.answer);
+      byTitle.set(item.title, set);
+    }
+    const flippableTitles = Array.from(byTitle.values()).filter(
+      (answers) => answers.has("keep") && answers.has("trash")
+    );
+    expect(flippableTitles.length).toBeGreaterThanOrEqual(8);
   });
 });

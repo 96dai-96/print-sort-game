@@ -17,7 +17,36 @@ body,
   margin: 0;
   font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
   color: #2c2a29;
-  background: radial-gradient(circle at 50% 35%, var(--desk-bg-1), var(--desk-bg-2));
+  /* 机の下に広がる落ち着いたフローリング床（板の継ぎ目＋周囲の陰影） */
+  background-color: #6b533e;
+  background-image:
+    radial-gradient(
+      ellipse at 50% 45%,
+      rgba(255, 238, 210, 0.08) 0%,
+      rgba(24, 15, 8, 0.46) 100%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(36, 22, 10, 0.28) 0px,
+      rgba(36, 22, 10, 0.28) 2px,
+      transparent 2px,
+      transparent 84px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(36, 22, 10, 0.12) 0px,
+      rgba(36, 22, 10, 0.12) 1px,
+      transparent 1px,
+      transparent 140px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 232, 198, 0.04) 0px,
+      rgba(255, 232, 198, 0.04) 14px,
+      rgba(52, 34, 18, 0.06) 14px,
+      rgba(52, 34, 18, 0.06) 28px
+    ),
+    linear-gradient(180deg, #5d4634 0%, #755b44 50%, #584130 100%);
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -83,4 +112,90 @@ body,
 
 .animate-toast-shake {
   animation: shake 0.35s ease;
+}
+
+/* 一人称視点の木目調テーブル天板（手前の厚みエッジ＋床への深い落ち影で立体感を表現） */
+.wood-table-surface {
+  background-color: #d2ab80;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(255, 246, 228, 0.24) 0%,
+      rgba(255, 244, 224, 0.06) 18%,
+      rgba(88, 56, 26, 0.04) 72%,
+      rgba(56, 34, 14, 0.22) 100%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(110, 72, 38, 0.08) 0px,
+      rgba(110, 72, 38, 0.08) 2px,
+      transparent 2px,
+      transparent 18px,
+      rgba(255, 238, 212, 0.1) 18px,
+      rgba(255, 238, 212, 0.1) 21px,
+      transparent 21px,
+      transparent 44px
+    ),
+    linear-gradient(180deg, #c79c6e 0%, #d8b388 26%, #dfb98e 74%, #c99d6e 100%);
+  border-top: 2px solid rgba(255, 244, 222, 0.55);
+  border-left: 1px solid rgba(130, 88, 46, 0.55);
+  border-right: 1px solid rgba(130, 88, 46, 0.55);
+  border-bottom: 10px solid #8c5e35;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 248, 232, 0.45),
+    inset 0 -3px 6px rgba(64, 38, 16, 0.28),
+    0 4px 0 #6e4725,
+    0 18px 34px rgba(20, 11, 4, 0.58),
+    0 6px 14px rgba(20, 11, 4, 0.36);
+}
+
+.wood-table-fever {
+  background-image:
+    radial-gradient(circle at 50% 20%, rgba(255, 244, 170, 0.5), transparent 65%),
+    linear-gradient(180deg, #cfa260 0%, #e6be7a 32%, #ecc684 74%, #d1a25c 100%);
+  border-bottom-color: #96642b;
+}
+
+/* 仕分け済みプリントが奥の3Dトレイへ落ちて積み上がるアニメーション */
+@keyframes paperDropTrash3d {
+  0% {
+    opacity: 0;
+    transform: translate3d(45px, 90px, 0) scale(1.1) rotateX(26deg)
+      rotateZ(-8deg);
+  }
+  100% {
+    opacity: 0.96;
+    transform: translate3d(var(--pile-x, 0px), var(--pile-y, 0px), 0) scale(1)
+      rotateX(48deg) rotateZ(var(--pile-rot, 0deg));
+  }
+}
+
+@keyframes paperDropKeep3d {
+  0% {
+    opacity: 0;
+    transform: translate3d(-45px, 90px, 0) scale(1.1) rotateX(26deg)
+      rotateZ(8deg);
+  }
+  100% {
+    opacity: 0.98;
+    transform: translate3d(var(--pile-x, 0px), var(--pile-y, 0px), 0) scale(1)
+      rotateX(48deg) rotateZ(var(--pile-rot, 0deg));
+  }
+}
+
+.animate-paper-drop-trash-3d {
+  animation: paperDropTrash3d 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-paper-drop-keep-3d {
+  animation: paperDropKeep3d 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.desk-3d-stage {
+  perspective: 820px;
+}
+
+.desk-3d-tray {
+  transform: rotateX(48deg);
+  transform-style: preserve-3d;
 }

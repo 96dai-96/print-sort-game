@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { PaperSize, PrintItem, SortChoice } from "../types/game";
+import { PrintVisual } from "./PrintVisual";
 
 const SWIPE_THRESHOLD = 80;
 
@@ -109,6 +110,40 @@ export function PrintCard({
         保管！
       </div>
 
+      {/* 印刷ミスを示す手書き風の大きなバツ線と赤ペンメモ書き */}
+      {item.fadedPrint && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+          <svg
+            viewBox="0 0 240 300"
+            className="h-full w-full opacity-55"
+            aria-hidden="true"
+          >
+            <path
+              d="M32 54 Q124 148 212 248"
+              fill="none"
+              stroke="#c93b2b"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M206 58 Q116 154 36 250"
+              fill="none"
+              stroke="#c93b2b"
+              strokeWidth="4"
+              strokeLinecap="round"
+            />
+          </svg>
+          <div className="absolute -rotate-6 rounded border-2 border-[#c93b2b] bg-white/90 px-3 py-1 text-center shadow-xs">
+            <div className="text-xs font-black tracking-wider text-[#c93b2b]">
+              × 印刷ミス
+            </div>
+            <div className="text-[10px] font-bold text-[#a12a1e]">
+              トナー切れ・再印刷済
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 紙面本文エリア（トナー切れ表現時は右半分が徐々にかすれる） */}
       <div
         className="flex flex-1 flex-col"
@@ -164,10 +199,10 @@ export function PrintCard({
 
         {/* 本文段落（複数行） */}
         <div
-          className={`flex flex-1 flex-col gap-1.5 text-[#3c3834] ${
+          className={`flex flex-col gap-1 text-[#3c3834] ${
             isReceipt
-              ? "text-[11px] leading-[1.45]"
-              : "text-[11.5px] leading-[1.5]"
+              ? "text-[10.5px] leading-[1.4]"
+              : "text-[11px] leading-[1.45]"
           }`}
         >
           {item.bodyLines.map((paragraph, idx) => (
@@ -176,11 +211,14 @@ export function PrintCard({
             </p>
           ))}
         </div>
+
+        {/* 図・表・記入欄・バーコード等の実物パーツ */}
+        {item.visual && <PrintVisual visual={item.visual} />}
       </div>
 
       {/* ひっかけ用の黄色い付箋メモ（本文の下に配置し絶対に重ならないようにする） */}
       {item.stickyNote && (
-        <div className="sticky-note mt-2.5 self-end w-52 max-w-full p-2 text-[11px] font-extrabold leading-snug">
+        <div className="sticky-note mt-2.5 w-52 max-w-full self-end whitespace-pre-line p-2 text-[11px] font-extrabold leading-snug">
           <div className="mb-0.5 text-[9.5px] text-[#8a6d00]">📌 付箋メモ</div>
           {item.stickyNote}
         </div>

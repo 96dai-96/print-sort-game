@@ -12,3 +12,20 @@
 - `index.html`: ゲーム画面のマークアップ
 - `style.css`: スタイルおよびアニメーション定義
 - `script.js`: ゲームロジック・サウンド・プリント生成処理
+
+## ブランチ運用（git-flow）
+
+| ブランチ | 役割 | 分岐元 | マージ先 | Vercel 環境 |
+| :--- | :--- | :--- | :--- | :--- |
+| `main` | 本番リリース用（常に動作する安定版） | - | - | Production（自動デプロイ） |
+| `develop` | 次期リリース向けの開発統合用 | `main` | - | Preview（自動デプロイ） |
+| `feature/*` | 新機能開発・改善 | `develop` | `develop` | Preview |
+| `release/*` | リリース前の最終調整・バージョン管理 | `develop` | `main`, `develop` | Preview |
+| `hotfix/*` | 本番環境の緊急バグ修正 | `main` | `main`, `develop` | Preview |
+
+### 基本フロー
+
+1. 新機能開発: `develop` から `feature/<機能名>` を切って開発し、PR で `develop` へマージ
+2. リリース: `develop` から `release/vX.Y.Z` を切り、確認後に `main` と `develop` へマージ（`main` にタグ `vX.Y.Z` を付与）
+3. 緊急修正: `main` から `hotfix/<修正内容>` を切り、修正後に `main` と `develop` へマージ
+

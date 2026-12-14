@@ -72,68 +72,15 @@ function QrCodeSvg() {
   );
 }
 
-/** チラシ用の簡易モノライン／カラーSVGイラスト */
-function FlyerIllustration({
-  kind
-}: {
-  readonly kind: "pizza" | "ramen" | "mart" | "festival" | "stone" | "water";
-}) {
-  switch (kind) {
-    case "pizza":
-      return (
-        <svg viewBox="0 0 40 40" className="h-9 w-9 shrink-0" aria-hidden="true">
-          <path d="M6 12 Q20 3 34 12 L20 36 Z" fill="#f7c873" stroke="#b85d19" strokeWidth="2" />
-          <path d="M6 12 Q20 3 34 12" fill="none" stroke="#c0392b" strokeWidth="3.5" strokeLinecap="round" />
-          <circle cx="17" cy="18" r="2.5" fill="#c0392b" />
-          <circle cx="24" cy="17" r="2.2" fill="#c0392b" />
-          <circle cx="20" cy="25" r="2.3" fill="#c0392b" />
-        </svg>
-      );
-    case "ramen":
-      return (
-        <svg viewBox="0 0 40 40" className="h-9 w-9 shrink-0" aria-hidden="true">
-          <path d="M13 11 Q15 7 13 4 M20 11 Q22 7 20 4 M27 11 Q29 7 27 4" fill="none" stroke="#b85d19" strokeWidth="1.6" strokeLinecap="round" />
-          <path d="M6 16 H34 C34 27 28 33 20 33 C12 33 6 27 6 16 Z" fill="#c0392b" stroke="#782016" strokeWidth="1.6" />
-          <line x1="12" y1="35" x2="28" y2="35" stroke="#782016" strokeWidth="2.5" strokeLinecap="round" />
-          <ellipse cx="20" cy="16" rx="13" ry="3" fill="#f5deb3" stroke="#782016" strokeWidth="1.2" />
-        </svg>
-      );
-    case "mart":
-      return (
-        <svg viewBox="0 0 40 40" className="h-9 w-9 shrink-0" aria-hidden="true">
-          <circle cx="20" cy="20" r="16" fill="#e67e22" />
-          <text x="20" y="18" textAnchor="middle" fill="#fff" fontSize="9" fontWeight="900">特売</text>
-          <text x="20" y="29" textAnchor="middle" fill="#fff380" fontSize="9" fontWeight="900">市！</text>
-        </svg>
-      );
-    case "festival":
-      return (
-        <svg viewBox="0 0 40 40" className="h-9 w-9 shrink-0" aria-hidden="true">
-          <rect x="11" y="9" width="18" height="22" rx="7" fill="#e74c3c" stroke="#922b21" strokeWidth="1.8" />
-          <line x1="11" y1="15" x2="29" y2="15" stroke="#f9e79f" strokeWidth="1.4" />
-          <line x1="11" y1="25" x2="29" y2="25" stroke="#f9e79f" strokeWidth="1.4" />
-          <rect x="15" y="6" width="10" height="3" fill="#2c2a29" />
-          <rect x="15" y="31" width="10" height="3" fill="#2c2a29" />
-          <text x="20" y="23" textAnchor="middle" fill="#fff" fontSize="9" fontWeight="900">祭</text>
-        </svg>
-      );
-    case "stone":
-      return (
-        <svg viewBox="0 0 40 40" className="h-9 w-9 shrink-0" aria-hidden="true">
-          <polygon points="20,4 33,16 20,36 7,16" fill="#f4d03f" stroke="#b7950b" strokeWidth="1.8" />
-          <polyline points="7,16 20,20 33,16" fill="none" stroke="#b7950b" strokeWidth="1.3" />
-          <line x1="20" y1="4" x2="20" y2="36" stroke="#fff9c4" strokeWidth="1.2" />
-        </svg>
-      );
-    case "water":
-      return (
-        <svg viewBox="0 0 40 40" className="h-9 w-9 shrink-0" aria-hidden="true">
-          <path d="M20 5 C20 5 31 18 31 25 A11 11 0 1 1 9 25 C9 18 20 5 20 5 Z" fill="#3498db" stroke="#1b4f72" strokeWidth="1.8" />
-          <path d="M15 26 A5 5 0 0 0 19 30" fill="none" stroke="#ebf5fb" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-      );
-  }
-}
+/** チラシ種別ごとの画像パスとalt文言 */
+const FLYER_IMAGE_MAP = {
+  pizza: { src: "/images/flyers/pizza.jpg", alt: "宅配マルゲリータピザ" },
+  ramen: { src: "/images/flyers/ramen.jpg", alt: "濃厚豚骨ラーメン" },
+  mart: { src: "/images/flyers/mart.jpg", alt: "スーパー特売野菜・たまご" },
+  festival: { src: "/images/flyers/festival.jpg", alt: "商店街秋の大感謝祭" },
+  stone: { src: "/images/flyers/stone.jpg", alt: "開運パワーストーン" },
+  water: { src: "/images/flyers/water.jpg", alt: "水道修理スタッフ" }
+} as const;
 
 /** プリント内の実物パーツ（記入欄・表・図・バーコード・落書き等）を描画する */
 export function PrintVisual({ visual }: PrintVisualProps) {
@@ -354,27 +301,36 @@ export function PrintVisual({ visual }: PrintVisualProps) {
         </div>
       );
 
-    case "coupon-box":
+    case "coupon-box": {
+      const img = FLYER_IMAGE_MAP[visual.illustration];
       return (
-        <div className="mt-2 flex items-center gap-2.5 rounded border-2 border-dashed border-[#e67e22] bg-[#fff9eb] px-2.5 py-2">
-          <FlyerIllustration kind={visual.illustration} />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              {visual.badge && (
-                <span className="rounded bg-[#c0392b] px-1.5 py-0.5 text-[9px] font-black text-white">
-                  {visual.badge}
-                </span>
-              )}
-              <span className="truncate text-xs font-black text-[#c0392b]">
-                {visual.headline}
+        <div className="mb-2 overflow-hidden rounded-md border border-[#e5cda8] bg-[#fff9eb] shadow-xs">
+          {/* チラシのメイン写真・イラスト */}
+          <div className="relative h-[106px] w-full overflow-hidden bg-[#f3ead8] sm:h-[118px]">
+            <img
+              src={img.src}
+              alt={img.alt}
+              draggable={false}
+              loading="eager"
+              className="h-full w-full object-cover"
+            />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
+            {visual.badge && (
+              <span className="absolute left-1.5 top-1.5 -rotate-3 rounded bg-[#d93829] px-2 py-0.5 text-[10px] font-black tracking-wide text-[#fff7c2] shadow-sm ring-1 ring-white/80">
+                {visual.badge}
               </span>
+            )}
+            <div className="absolute inset-x-2 bottom-1.5 truncate text-sm font-black tracking-tight text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+              {visual.headline}
             </div>
-            <div className="mt-0.5 text-[10px] font-bold text-[#5c3c00]">
-              {visual.subline}
-            </div>
+          </div>
+          {/* 写真下のクーポン・価格帯 */}
+          <div className="border-t border-[#f0d29c] bg-[#fff4d6] px-2.5 py-1 text-center text-[10.5px] font-extrabold text-[#7a3e00]">
+            {visual.subline}
           </div>
         </div>
       );
+    }
 
     case "contract-seal":
       return (

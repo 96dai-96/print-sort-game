@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   evaluateChoice,
+  FEVER_COMBO_THRESHOLD,
   GAME_DURATION_SEC,
   getComboMultiplier
 } from "../domain/judge";
-import { formatOffsetDate, generateNextPrint } from "../domain/printGenerator";
+import { generateNextPrint } from "../domain/printGenerator";
 import { soundEngine } from "../domain/sound";
 import type { GameResult, PrintItem, SortChoice } from "../types/game";
+import {
+  CoverPrintCard,
+  type CoverExitDirection
+} from "./CoverPrintCard";
 import { PrintCard } from "./PrintCard";
 import {
   SortedPilesBackdrop,
@@ -16,8 +21,11 @@ import {
 const MAX_VISIBLE_PILE_ITEMS = 30;
 
 interface PlayScreenProps {
+  readonly autoStart: boolean;
+  readonly localHighscore: number;
   readonly soundEnabled: boolean;
   readonly onToggleSound: () => void;
+  readonly onOpenLeaderboard: () => void;
   readonly onFinish: (result: GameResult) => void;
 }
 
@@ -26,21 +34,53 @@ interface FeedbackState {
   readonly ok: boolean;
 }
 
-/** プレイ画面コンポーネント（60秒タイムアタック） */
+interface FloatingScore {
+  readonly id: number;
+  readonly text: string;
+  readonly fever: boolean;
+}
+
+/**
+ * 起動直後の「表紙プリント待機」から「60秒プレイ」までを
+ * 1枚の机の上でシームレスに繋ぐゲーム画面コンポーネント
+ */
 export function PlayScreen({
+  autoStart,
+  localHighscore,
   soundEnabled,
   onToggleSound,
+  onOpenLeaderboard,
   onFinish
 }: PlayScreenProps) {
   const baseDate = useMemo(() => new Date(), []);
-  const todayLabel = useMemo(() => formatOffsetDate(baseDate, 0), [baseDate]);
+  const calendarInfo = useMemo(() => {
+    const weekdays = ["日", "月", "火", "水", "木", "金", "土"] as const;
+    const dayIdx = baseDate.getDay();
+    return {
+      year: baseDate.getFullYear(),
+      month: baseDate.getMonth() + 1,
+      day: baseDate.getDate(),
+      weekday: weekdays[dayIdx] ?? "月",
+      isSunday: dayIdx === 0,
+      isSaturday: dayIdx === 6
+    };
+  }, [baseDate]);
 
+  const [phase, setPhase] = useState<"ready" | "playing">(
+    autoStart ? "playing" : "ready"
+  );
+  const [coverExitDir, setCoverExitDir] = useState<CoverExitDirection | null>(
+    null
+  );
   const [timeLeft, setTimeLeft] = useState(GAME_DURATION_SEC);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [isFever, setIsFever] = useState(false);
   const [currentPrint, setCurrentPrint] = useState<PrintItem>(() =>
     generateNextPrint(baseDate, 0, null)
+  );
+  const [nextPrint, setNextPrint] = useState<PrintItem>(() =>
+    generateNextPrint(baseDate, 1, null)
   );
   const [dragDir, setDragDir] = useState<SortChoice | null>(null);
   const [flashZone, setFlashZone] = useState<SortChoice | null>(null);
@@ -50,7 +90,15 @@ export function PlayScreen({
   const [trashTotal, setTrashTotal] = useState(0);
   const [keepTotal, setKeepTotal] = useState(0);
 
-  // 非同期ループやキーボードイベントから最新値を安全に参照するためのRef
+  // Juice演出用の状態
+  const [missEffectId, setMissEffectId] = useState<number | null>(null);
+  const [missFlash, setMissFlash] = useState(false);
+  const [floatingScore, setFloatingScore] = useState<FloatingScore | null>(null);
+  const [phaseBanner, setPhaseBanner] = useState<{
+    readonly id: number;
+    readonly text: string;
+  } | null>(null);
+
   const statsRef = useRef({
     score: 0,
     combo: 0,
@@ -64,9 +112,30 @@ export function PlayScreen({
   });
   const currentPrintRef = useRef<PrintItem>(currentPrint);
   currentPrintRef.current = currentPrint;
+  const nextPrintRef = useRef<PrintItem>(nextPrint);
+  nextPrintRef.current = nextPrint;
 
   const toastTimerRef = useRef<number | null>(null);
   const flashTimerRef = useRef<number | null>(null);
+  const missFlashTimerRef = useRef<number | null>(null);
+  const phaseBannerTimerRef = useRef<number | null>(null);
+  const coverTimerRef = useRef<number | null>(null);
+  const floatSeqRef = useRef(0);
+
+  const startPlaying = useCallback(
+    (dir: CoverExitDirection = "up") => {
+      if (phase === "playing" || coverExitDir !== null) return;
+      soundEngine.ensureContext();
+      soundEngine.playCorrect(0);
+      setCoverExitDir(dir);
+      // 表紙がめくれ飛ぶアニメーション完了直後に60秒カウントダウン開始
+      coverTimerRef.current = window.setTimeout(() => {
+        setPhase("playing");
+        setCoverExitDir(null);
+      }, 240);
+    },
+    [coverExitDir, phase]
+  );
 
   const finishOnce = useCallback(() => {
     if (statsRef.current.finished) return;
@@ -82,8 +151,10 @@ export function PlayScreen({
     });
   }, [onFinish]);
 
-  // 60秒カウントダウンループ
+  // playing 状態のときのみ60秒カウントダウンを進行する
   useEffect(() => {
+    if (phase !== "playing") return;
+
     let rafId = 0;
     let lastTime = performance.now();
 
@@ -104,10 +175,21 @@ export function PlayScreen({
     rafId = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(rafId);
+    };
+  }, [phase, finishOnce]);
+
+  // アンマウント時のタイマー掃除
+  useEffect(() => {
+    return () => {
       if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
       if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
+      if (missFlashTimerRef.current !== null)
+        clearTimeout(missFlashTimerRef.current);
+      if (phaseBannerTimerRef.current !== null)
+        clearTimeout(phaseBannerTimerRef.current);
+      if (coverTimerRef.current !== null) clearTimeout(coverTimerRef.current);
     };
-  }, [finishOnce]);
+  }, []);
 
   const showFeedback = useCallback((text: string, ok: boolean) => {
     if (toastTimerRef.current !== null) {
@@ -120,14 +202,25 @@ export function PlayScreen({
     );
   }, []);
 
+  const triggerPhaseBanner = useCallback((text: string) => {
+    if (phaseBannerTimerRef.current !== null) {
+      clearTimeout(phaseBannerTimerRef.current);
+    }
+    floatSeqRef.current += 1;
+    setPhaseBanner({ id: floatSeqRef.current, text });
+    phaseBannerTimerRef.current = window.setTimeout(
+      () => setPhaseBanner(null),
+      1950
+    );
+  }, []);
+
   const handleChoice = useCallback(
     (choice: SortChoice) => {
-      if (statsRef.current.finished) return;
+      if (phase !== "playing" || statsRef.current.finished) return;
 
       const item = currentPrintRef.current;
       const evaluation = evaluateChoice(choice, item, statsRef.current.combo);
 
-      // ドロップゾーンを一瞬ハイライト
       if (flashTimerRef.current !== null) {
         clearTimeout(flashTimerRef.current);
       }
@@ -173,6 +266,14 @@ export function PlayScreen({
         }
         statsRef.current.score += evaluation.gainedScore;
 
+        // フローティングスコア演出
+        floatSeqRef.current += 1;
+        setFloatingScore({
+          id: floatSeqRef.current,
+          text: `+${evaluation.gainedScore}${evaluation.isFever ? "!" : ""}`,
+          fever: evaluation.isFever
+        });
+
         if (evaluation.justEnteredFever) {
           soundEngine.playFever();
         } else {
@@ -191,10 +292,29 @@ export function PlayScreen({
         );
         statsRef.current.mistakesLog.push(item.missMsg);
 
+        // ミス時の赤ビネット＋「×」＋タイマー「-3.0秒」演出（紙束は再マウントさせない）
+        floatSeqRef.current += 1;
+        setMissEffectId(floatSeqRef.current);
+        setMissFlash(true);
+        if (missFlashTimerRef.current !== null) {
+          clearTimeout(missFlashTimerRef.current);
+        }
+        missFlashTimerRef.current = window.setTimeout(
+          () => setMissFlash(false),
+          240
+        );
+
         soundEngine.playWrong();
         if (evaluation.feedbackMessage) {
           showFeedback(evaluation.feedbackMessage, false);
         }
+      }
+
+      // 難易度フェーズ切替のゲーム風カットイン
+      if (statsRef.current.totalSorted === 4) {
+        triggerPhaseBanner("⚠️ LEVEL 2：期限切れ・支払済に注意！");
+      } else if (statsRef.current.totalSorted === 10) {
+        triggerPhaseBanner("🔥 LEVEL 3：カオス突入（見本・ダミー付箋あり）");
       }
 
       setScore(statsRef.current.score);
@@ -207,20 +327,37 @@ export function PlayScreen({
         return;
       }
 
-      const nextItem = generateNextPrint(
+      const promotedPrint = nextPrintRef.current;
+      const upcomingPrint = generateNextPrint(
         baseDate,
-        statsRef.current.totalSorted,
-        item.title
+        statsRef.current.totalSorted + 1,
+        promotedPrint.title
       );
-      setCurrentPrint(nextItem);
+      setCurrentPrint(promotedPrint);
+      setNextPrint(upcomingPrint);
     },
-    [baseDate, finishOnce, showFeedback]
+    [baseDate, finishOnce, phase, showFeedback, triggerPhaseBanner]
   );
 
-  // キーボード操作（←/A で不要、→/D で必要）
+  // キーボード操作（ready時は任意キーで即開始、playing時は左右仕分け）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
+
+      if (phase === "ready") {
+        if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+          e.preventDefault();
+          startPlaying("left");
+        } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+          e.preventDefault();
+          startPlaying("right");
+        } else if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          startPlaying("up");
+        }
+        return;
+      }
+
       if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
         e.preventDefault();
         handleChoice("trash");
@@ -231,74 +368,131 @@ export function PlayScreen({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleChoice]);
+  }, [handleChoice, phase, startPlaying]);
 
   const timeRatio = Math.max(0, Math.min(1, timeLeft / GAME_DURATION_SEC));
-  const isDanger = timeLeft <= 10.0;
+  const isDanger = phase === "playing" && timeLeft <= 10.0;
   const activeTrash = dragDir === "trash" || flashZone === "trash";
   const activeKeep = dragDir === "keep" || flashZone === "keep";
+  const feverRemaining = Math.max(0, FEVER_COMBO_THRESHOLD - combo);
+  const feverProgress = Math.min(1, combo / FEVER_COMBO_THRESHOLD);
 
   return (
-    <section
-      className={`relative flex h-full w-full flex-col justify-between gap-2 p-3 sm:p-4 transition-colors duration-300 ${
-        isFever ? "desk-fever-bg" : ""
-      }`}
-    >
-      {/* 上部HUD */}
-      <header className="grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-2xl border border-[#e0d5c3] bg-[#fffdf8]/95 px-3 py-2 shadow-sm">
-        {/* 日めくりカレンダー */}
+    <section className="relative flex h-full w-full flex-col justify-between gap-2 px-2.5 pt-2.5 sm:px-4 sm:pt-3">
+      {/* ゲーム風フローティングHUD（Webナビバー枠を排し、要素を立体配置） */}
+      <header className="grid grid-cols-[auto_1fr_auto] items-center gap-2.5 sm:gap-4">
+        {/* 左：卓上日めくりカレンダー（リング金具・赤ヘッダー・1列で見やすい日付表記・紙の厚み） */}
         <div
-          className="min-w-[82px] overflow-hidden rounded-lg border-2 border-[#c93b2b] bg-white text-center shadow-xs sm:min-w-[94px]"
-          title="期限判定の基準になる今日の日付"
+          className="relative mt-1 min-w-[104px] -rotate-1 select-none sm:min-w-[122px]"
+          title={`今日の日付：${calendarInfo.year}年${calendarInfo.month}月${calendarInfo.day}日（${calendarInfo.weekday}）`}
         >
-          <div className="bg-[#c93b2b] px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white">
-            今日の日付
-          </div>
-          <div className="px-1.5 py-1 text-sm font-black text-[#2b241d] sm:text-base">
-            {todayLabel}
+          {/* カレンダー上部の2連リング金具 */}
+          <span className="pointer-events-none absolute -top-2 left-4 z-20 h-3.5 w-2 rounded-full border-2 border-[#7b756d] bg-[#e8e3db] shadow-2xs" />
+          <span className="pointer-events-none absolute -top-2 right-4 z-20 h-3.5 w-2 rounded-full border-2 border-[#7b756d] bg-[#e8e3db] shadow-2xs" />
+
+          {/* 日めくり本体（下辺にめくる紙の重なりを表現） */}
+          <div className="relative overflow-hidden rounded-[7px] border border-[#cfc6b8] bg-[#fffdf9] text-center shadow-[0_2px_0_#ebe4d8,0_4px_0_#d5cbbd,0_7px_14px_rgba(24,14,6,0.42)]">
+            {/* 赤いヘッダー帯 */}
+            <div className="bg-gradient-to-b from-[#d94336] to-[#b92f23] px-2 pb-0.5 pt-1.5 text-[9.5px] font-black tracking-widest text-white">
+              {calendarInfo.year}年
+            </div>
+
+            {/* 1列で見やすい日付表示（例：12月14日(月)） */}
+            <div className="relative flex items-baseline justify-center gap-0.5 whitespace-nowrap px-2.5 py-1">
+              <span
+                className={`text-sm font-black leading-none tabular-nums sm:text-base ${
+                  calendarInfo.isSunday
+                    ? "text-[#c93b2b]"
+                    : calendarInfo.isSaturday
+                      ? "text-[#21618c]"
+                      : "text-[#2b241d]"
+                }`}
+              >
+                {calendarInfo.month}月{calendarInfo.day}日
+              </span>
+              <span
+                className={`text-[10px] font-extrabold ${
+                  calendarInfo.isSunday
+                    ? "text-[#c93b2b]"
+                    : calendarInfo.isSaturday
+                      ? "text-[#21618c]"
+                      : "text-[#6b655e]"
+                }`}
+              >
+                ({calendarInfo.weekday})
+              </span>
+              {/* 右下のわずかなめくれ角 */}
+              <span className="pointer-events-none absolute bottom-0 right-0 h-2.5 w-2.5 bg-gradient-to-tl from-[#ded5c6] via-[#f0e9dc] to-transparent" />
+            </div>
           </div>
         </div>
 
-        {/* 残り時間バー */}
-        <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex items-baseline justify-center gap-1">
-            <span className="text-xs font-bold text-[#6b655e]">残り</span>
-            <span
-              className={`text-xl font-black tabular-nums sm:text-2xl ${
-                isDanger ? "animate-pulse text-[#d94336]" : "text-[#2c2a29]"
-              }`}
+        {/* 中央：タイマーゲージ（暗い床背景に映えるゲームHUDスタイル） */}
+        <div className="relative flex min-w-0 flex-col gap-1 rounded-xl bg-[#261a10]/65 px-3 py-1.5 backdrop-blur-[2px]">
+          {missEffectId !== null && (
+            <div
+              key={`pen-${missEffectId}`}
+              className="animate-penalty-float pointer-events-none absolute left-1/2 top-full z-40 mt-0.5 whitespace-nowrap rounded-full bg-[#c93b2b] px-2 py-0.5 text-[11px] font-black text-white shadow-sm"
             >
-              {timeLeft.toFixed(1)}
+              -3.0秒!
+            </div>
+          )}
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[10px] font-extrabold tracking-widest text-[#e6d5bf]">
+              TIME
             </span>
-            <span className="text-xs font-bold text-[#6b655e]">秒</span>
+            <div className="flex items-baseline gap-0.5">
+              <span
+                className={`text-xl font-black leading-none tabular-nums sm:text-2xl ${
+                  isDanger ? "animate-pulse text-[#ff6b5e]" : "text-white"
+                }`}
+              >
+                {timeLeft.toFixed(1)}
+              </span>
+              <span className="text-[10px] font-bold text-[#e6d5bf]">秒</span>
+            </div>
           </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#e6dfd4]">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-black/40">
             <div
               style={{ transform: `scaleX(${timeRatio})` }}
               className={`h-full w-full origin-left rounded-full ${
                 isDanger
-                  ? "bg-gradient-to-r from-[#d94336] to-[#f07167]"
-                  : "bg-gradient-to-r from-[#27ae60] to-[#52c480]"
+                  ? "bg-gradient-to-r from-[#ff4d3d] to-[#ff8c7a]"
+                  : "bg-gradient-to-r from-[#2ecc71] to-[#7bed9f]"
               }`}
             />
           </div>
         </div>
 
-        {/* スコア＆サウンド */}
-        <div className="flex items-center gap-2">
-          <div className="min-w-[68px] text-right">
-            <div className="text-[10px] font-extrabold tracking-widest text-[#6b655e]">
-              SCORE
+        {/* 右：スコアバッジ ＋ ゲーム風アイコンボタン（🏆・🔊） */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="min-w-[74px] rounded-xl bg-[#261a10]/65 px-2.5 py-1 text-right backdrop-blur-[2px] sm:min-w-[92px]">
+            <div className="text-[9px] font-extrabold tracking-widest text-[#e6d5bf]">
+              {phase === "ready" ? "BEST" : "SCORE"}
             </div>
-            <div className="text-xl font-black leading-none tabular-nums sm:text-2xl">
-              {score.toLocaleString()}
+            <div className="text-lg font-black leading-tight tabular-nums text-[#ffd166] sm:text-xl">
+              {(phase === "ready" ? localHighscore : score).toLocaleString()}
             </div>
           </div>
+
+          {phase === "ready" && (
+            <button
+              type="button"
+              onClick={onOpenLeaderboard}
+              aria-label="ランキングを開く"
+              title="オンラインランキング"
+              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-[#f5c542]/50 bg-[#261a10]/75 text-base shadow-sm transition hover:scale-105 active:scale-95"
+            >
+              🏆
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onToggleSound}
             aria-label="サウンド切替"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#d7cbb8] bg-white text-sm"
+            title="サウンド ON/OFF"
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-white/20 bg-[#261a10]/75 text-base shadow-sm transition hover:scale-105 active:scale-95"
           >
             {soundEnabled ? "🔊" : "🔇"}
           </button>
@@ -308,7 +502,7 @@ export function PlayScreen({
       {/* フィードバックトースト */}
       {feedback && (
         <div
-          className={`pointer-events-none absolute left-1/2 top-24 z-40 max-w-[90%] -translate-x-1/2 rounded-xl px-4 py-2 text-center text-xs font-extrabold text-white shadow-lg sm:text-sm ${
+          className={`pointer-events-none absolute left-1/2 top-20 z-40 max-w-[90%] -translate-x-1/2 rounded-xl px-4 py-2 text-center text-xs font-extrabold text-white shadow-lg sm:text-sm ${
             feedback.ok
               ? "bg-[#1f7a5c]"
               : "animate-toast-shake bg-[#c93b2b]"
@@ -318,28 +512,63 @@ export function PlayScreen({
         </div>
       )}
 
-      {/* メイン木目テーブルエリア（厚みエッジ＋床への落ち影で立体的な机を表現） */}
+      {/* メイン木目テーブルエリア */}
       <main
-        className={`wood-table-surface relative mb-1.5 flex min-h-0 flex-1 flex-col items-center justify-end overflow-hidden rounded-2xl px-2 pb-2.5 pt-2 transition-all duration-300 ${
+        className={`wood-table-surface relative mb-1 flex min-h-0 flex-1 flex-col items-center justify-end overflow-hidden rounded-2xl px-2 pb-2.5 pt-2 transition-all duration-300 ${
           isFever ? "wood-table-fever" : ""
         }`}
       >
-        {/* コンボ・フィーバー帯（テーブル上中央のオーバーレイにして縦スペースを確保） */}
-        <div className="pointer-events-none absolute left-1/2 top-2 z-30 flex -translate-x-1/2 flex-col items-center gap-1">
-          {combo >= 2 && (
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#2b241d]/95 px-3 py-0.5 text-xs font-extrabold text-white shadow-sm">
-              <span>{combo} COMBO</span>
-              <span className="rounded-full bg-[#e69d24] px-1.5 py-0.5 text-[10px] text-[#2b241d]">
-                x{getComboMultiplier(combo).toFixed(1)}
-              </span>
-            </div>
-          )}
-          {isFever && (
-            <div className="whitespace-nowrap rounded-full bg-gradient-to-r from-[#e67e22] via-[#f1c40f] to-[#e67e22] px-3 py-0.5 text-[11px] font-black text-[#2b1d00] shadow-sm">
-              ✨ 片付けゾーン！ スコア2倍 ✨
-            </div>
-          )}
-        </div>
+        {/* ミス時の一瞬の赤フラッシュ＆中央「×」スタンプ */}
+        {missFlash && (
+          <div className="pointer-events-none absolute inset-0 z-30 shadow-[inset_0_0_48px_rgba(217,67,54,0.55)]" />
+        )}
+        {missEffectId !== null && (
+          <div
+            key={`miss-${missEffectId}`}
+            className="animate-miss-mark pointer-events-none absolute left-1/2 top-[48%] z-40 flex h-20 w-20 items-center justify-center rounded-full border-4 border-[#d94336] bg-white/90 text-4xl font-black text-[#d94336] shadow-lg"
+          >
+            ✕
+          </div>
+        )}
+
+        {/* 難易度フェーズ切替カットイン */}
+        {phaseBanner && (
+          <div
+            key={phaseBanner.id}
+            className="animate-phase-pop pointer-events-none absolute left-1/2 top-14 z-40 whitespace-nowrap rounded-full border border-[#ffd166] bg-[#2b241d]/95 px-4 py-1 text-xs font-black text-[#ffd166] shadow-lg"
+          >
+            {phaseBanner.text}
+          </div>
+        )}
+
+        {/* プレイ中コンボ＆フィーバー残りゲージ（テーブル上中央オーバーレイ） */}
+        {phase === "playing" && (
+          <div className="pointer-events-none absolute left-1/2 top-2 z-30 flex -translate-x-1/2 flex-col items-center gap-1">
+            {isFever ? (
+              <div className="whitespace-nowrap rounded-full bg-gradient-to-r from-[#e67e22] via-[#f1c40f] to-[#e67e22] px-3.5 py-0.5 text-[11px] font-black text-[#2b1d00] shadow-md">
+                ✨ 片付けゾーン！ {combo} COMBO（スコア2倍） ✨
+              </div>
+            ) : combo >= 2 ? (
+              <div className="flex flex-col items-center gap-0.5 rounded-xl bg-[#2b241d]/90 px-3 py-1 text-white shadow-sm">
+                <div className="flex items-center gap-1.5 text-[11px] font-extrabold">
+                  <span>{combo} COMBO</span>
+                  <span className="rounded-full bg-[#e69d24] px-1.5 text-[10px] text-[#2b241d]">
+                    x{getComboMultiplier(combo).toFixed(1)}
+                  </span>
+                  <span className="text-[9.5px] text-[#e6d5bf]">
+                    あと{feverRemaining}で2倍
+                  </span>
+                </div>
+                <div className="h-1 w-28 overflow-hidden rounded-full bg-white/20">
+                  <div
+                    style={{ transform: `scaleX(${feverProgress})` }}
+                    className="h-full w-full origin-left rounded-full bg-[#f1c40f]"
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
 
         {/* 背景：テーブル奥側の3Dプリント紙束＋上部の「不要」「必要」紙札 */}
         <SortedPilesBackdrop
@@ -351,41 +580,108 @@ export function PlayScreen({
           activeKeep={activeKeep}
         />
 
-        {/* 中央手前（下側）：仕分け対象のプリント山（奥の紙札・紙束が見えるよう下寄せ＆適度なサイズ感） */}
+        {/* 正解時のフローティングスコアポップアップ */}
+        {floatingScore && (
+          <div
+            key={floatingScore.id}
+            className={`animate-score-float pointer-events-none absolute left-1/2 top-[34%] z-40 font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.4)] ${
+              floatingScore.fever
+                ? "text-3xl text-[#ffcf33]"
+                : "text-2xl text-[#2ecc71]"
+            }`}
+          >
+            {floatingScore.text}
+          </div>
+        )}
+
+        {/* 中央手前（下側）：プリントの山（ready時は表紙プリント、playing時は本編プリント） */}
         <div className="relative z-10 flex w-full items-end justify-center pb-0.5 pt-20 sm:pt-24">
           <div className="pointer-events-none absolute bottom-1 h-[250px] w-[275px] max-w-[86%] -translate-x-2 -rotate-2 rounded-[4px] border border-[#cfc5b5] bg-[#ebe4d6] shadow-md sm:h-[285px] sm:w-[295px]" />
           <div className="pointer-events-none absolute bottom-2 h-[245px] w-[280px] max-w-[88%] translate-x-1.5 rotate-1 rounded-[4px] border border-[#cfc5b5] bg-[#f4efe5] shadow-md sm:h-[280px] sm:w-[300px]" />
 
           <div className="relative z-10 flex w-full origin-bottom scale-[0.92] items-end justify-center sm:scale-[0.96]">
-            <PrintCard
-              key={currentPrint.id}
-              item={currentPrint}
-              disabled={statsRef.current.finished}
-              onChoice={handleChoice}
-              onDragDirectionChange={setDragDir}
-            />
+            {phase === "ready" ? (
+              <div className="relative flex w-full items-end justify-center">
+                {/* 表紙のすぐ後ろに1枚目の本編プリントを配置（ドラッグ・飛散中に覗いて見える） */}
+                <div className="pointer-events-none absolute inset-0 flex items-end justify-center">
+                  <div className="origin-bottom translate-y-1 scale-[0.97] opacity-95">
+                    <PrintCard
+                      key={`preview-${currentPrint.id}`}
+                      item={currentPrint}
+                      disabled
+                      onChoice={() => {}}
+                      onDragDirectionChange={() => {}}
+                    />
+                  </div>
+                </div>
+                <div className="relative z-10">
+                  <CoverPrintCard
+                    localHighscore={localHighscore}
+                    externalExitDir={coverExitDir}
+                    onStartTrigger={startPlaying}
+                    onDragDirectionChange={setDragDir}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="relative flex w-full items-end justify-center">
+                {/* 手前カードのすぐ後ろに次のプリントを配置（スワイプ中に実物が見える） */}
+                <div className="pointer-events-none absolute inset-0 flex items-end justify-center">
+                  <div className="origin-bottom translate-y-1 scale-[0.97] opacity-95 transition-transform duration-150">
+                    <PrintCard
+                      key={nextPrint.id}
+                      item={nextPrint}
+                      disabled
+                      onChoice={() => {}}
+                      onDragDirectionChange={() => {}}
+                    />
+                  </div>
+                </div>
+                <div className="relative z-10">
+                  <PrintCard
+                    key={currentPrint.id}
+                    item={currentPrint}
+                    disabled={statsRef.current.finished}
+                    onChoice={handleChoice}
+                    onDragDirectionChange={setDragDir}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </main>
 
-      {/* 下部アクションボタン */}
-      <footer className="grid grid-cols-2 gap-3 pb-1">
-        <button
-          type="button"
-          onClick={() => handleChoice("trash")}
-          className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#e55347] to-[#c93b2b] px-3 py-3.5 text-base font-black text-white shadow-[0_4px_0_#94261a] active:translate-y-0.5"
-        >
-          <span>←</span>
-          <span>捨てる（不要）</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleChoice("keep")}
-          className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2d8f6d] to-[#1f7a5c] px-3 py-3.5 text-base font-black text-white shadow-[0_4px_0_#14533e] active:translate-y-0.5"
-        >
-          <span>残す（必要）</span>
-          <span>→</span>
-        </button>
+      {/* 下部ゲームパッド風アクションボタン（セーフエリア対応） */}
+      <footer className="safe-bottom">
+        {phase === "ready" ? (
+          <button
+            type="button"
+            onClick={() => startPlaying("up")}
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2d8f6d] to-[#1f7a5c] px-4 py-3.5 text-base font-black text-white shadow-[0_5px_0_#14533e,0_8px_18px_rgba(0,0,0,0.3)] transition hover:brightness-105 active:translate-y-0.5 active:shadow-[0_2px_0_#14533e]"
+          >
+            <span>▶ 片付けスタート！（60秒）</span>
+          </button>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => handleChoice("trash")}
+              className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#e55347] to-[#c93b2b] px-3 py-3.5 text-base font-black text-white shadow-[0_5px_0_#8f2419,0_6px_14px_rgba(0,0,0,0.28)] transition active:translate-y-0.5 active:shadow-[0_2px_0_#8f2419]"
+            >
+              <span>←</span>
+              <span>捨てる（不要）</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleChoice("keep")}
+              className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2d8f6d] to-[#1f7a5c] px-3 py-3.5 text-base font-black text-white shadow-[0_5px_0_#14533e,0_6px_14px_rgba(0,0,0,0.28)] transition active:translate-y-0.5 active:shadow-[0_2px_0_#14533e]"
+            >
+              <span>残す（必要）</span>
+              <span>→</span>
+            </button>
+          </div>
+        )}
       </footer>
     </section>
   );

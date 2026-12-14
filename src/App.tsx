@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { LeaderboardModal } from "./components/LeaderboardModal";
 import { PlayScreen } from "./components/PlayScreen";
 import { ResultScreen } from "./components/ResultScreen";
-import { TitleScreen } from "./components/TitleScreen";
 import { soundEngine } from "./domain/sound";
 import {
   ensureAnonymousSession,
@@ -9,11 +9,14 @@ import {
   loadLocalHighscore,
   saveLocalHighscore
 } from "./services/scoreService";
-import type { GameResult, ScoreEntry, ScreenType } from "./types/game";
+import type { GameResult, ScoreEntry } from "./types/game";
 
-/** アプリケーションのルートコンポーネント */
+/** アプリケーションのルートコンポーネント（起動直後から机のゲーム画面を表示） */
 export function App() {
-  const [screen, setScreen] = useState<ScreenType>("title");
+  const [screen, setScreen] = useState<"play" | "result">("play");
+  const [playSessionKey, setPlaySessionKey] = useState(0);
+  const [autoStartPlay, setAutoStartPlay] = useState(false);
+
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [localHighscore, setLocalHighscore] = useState(() =>
     loadLocalHighscore()
@@ -26,6 +29,7 @@ export function App() {
   const [scores, setScores] = useState<ScoreEntry[]>([]);
   const [scoresLoading, setScoresLoading] = useState(true);
   const [scoresError, setScoresError] = useState<string | null>(null);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
 
   const refreshScores = useCallback(async () => {
     setScoresLoading(true);
@@ -57,11 +61,6 @@ export function App() {
     });
   }, []);
 
-  const handleStart = useCallback(() => {
-    soundEngine.ensureContext();
-    setScreen("play");
-  }, []);
-
   const handleFinish = useCallback(
     (result: GameResult) => {
       const isNew = result.score > localHighscore && result.score > 0;
@@ -77,6 +76,20 @@ export function App() {
     [localHighscore, refreshScores]
   );
 
+  const handleRetryImmediate = useCallback(() => {
+    soundEngine.ensureContext();
+    setAutoStartPlay(true);
+    setPlaySessionKey((k) => k + 1);
+    setScreen("play");
+  }, []);
+
+  const handleBackToCover = useCallback(() => {
+    setAutoStartPlay(false);
+    setPlaySessionKey((k) => k + 1);
+    setScreen("play");
+    void refreshScores();
+  }, [refreshScores]);
+
   const handleScoreSubmitted = useCallback(
     (entry: ScoreEntry) => {
       setCurrentUserId(entry.userId);
@@ -87,23 +100,17 @@ export function App() {
 
   return (
     <div className="mx-auto flex h-[100dvh] w-full max-w-[960px] flex-col overflow-hidden">
-      {screen === "title" && (
-        <TitleScreen
-          localHighscore={localHighscore}
-          soundEnabled={soundEnabled}
-          scores={scores}
-          scoresLoading={scoresLoading}
-          scoresError={scoresError}
-          currentUserId={currentUserId}
-          onStart={handleStart}
-          onToggleSound={handleToggleSound}
-        />
-      )}
-
       {screen === "play" && (
         <PlayScreen
+          key={playSessionKey}
+          autoStart={autoStartPlay}
+          localHighscore={localHighscore}
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
+          onOpenLeaderboard={() => {
+            setLeaderboardOpen(true);
+            void refreshScores();
+          }}
           onFinish={handleFinish}
         />
       )}
@@ -117,13 +124,20 @@ export function App() {
           scoresError={scoresError}
           currentUserId={currentUserId}
           onScoreSubmitted={handleScoreSubmitted}
-          onRetry={handleStart}
-          onBackTitle={() => {
-            setScreen("title");
-            void refreshScores();
-          }}
+          onRetry={handleRetryImmediate}
+          onBackTitle={handleBackToCover}
         />
       )}
+
+      <LeaderboardModal
+        open={leaderboardOpen}
+        localHighscore={localHighscore}
+        scores={scores}
+        loading={scoresLoading}
+        error={scoresError}
+        currentUserId={currentUserId}
+        onClose={() => setLeaderboardOpen(false)}
+      />
     </div>
   );
 }

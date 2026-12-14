@@ -16,12 +16,12 @@ interface PrintCardProps {
  * 固定高さ(h-)ではなく min-h- + h-auto を使うことで、文量が多いカードでも文字見切れを防ぐ
  */
 const PAPER_SIZE_CLASS: Record<PaperSize, string> = {
-  a4: "w-[295px] sm:w-[320px] min-h-[340px] rounded-[4px] px-5 py-3.5",
-  flyer: "w-[315px] sm:w-[350px] min-h-[310px] rounded-[3px] px-4 py-3.5",
-  slip: "w-[315px] sm:w-[355px] min-h-[250px] rounded-[4px] px-4 py-3",
+  a4: "w-[295px] sm:w-[320px] min-h-[320px] rounded-[4px] px-4 py-3",
+  flyer: "w-[315px] sm:w-[350px] min-h-[290px] rounded-[3px] px-4 py-3",
+  slip: "w-[315px] sm:w-[355px] min-h-[240px] rounded-[4px] px-4 py-2.5",
   receipt:
-    "w-[232px] sm:w-[252px] min-h-[330px] rounded-[2px] px-3.5 py-3.5 font-mono",
-  memo: "w-[265px] sm:w-[290px] min-h-[245px] rounded-[3px] px-4 py-3"
+    "w-[232px] sm:w-[252px] min-h-[310px] rounded-[2px] px-3.5 py-3 font-mono",
+  memo: "w-[265px] sm:w-[290px] min-h-[235px] rounded-[3px] px-4 py-2.5"
 };
 
 /** ドラッグ／スワイプ操作に対応した実物風プリントカードコンポーネント */
@@ -94,7 +94,7 @@ export function PrintCard({
           ? "none"
           : "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)"
       }}
-      className={`paper-shadow ${item.theme} ${PAPER_SIZE_CLASS[item.size]} relative flex h-auto max-h-[90%] max-w-[94vw] cursor-grab touch-none flex-col border border-[#d5ccbe] active:cursor-grabbing`}
+      className={`paper-shadow ${item.theme} ${PAPER_SIZE_CLASS[item.size]} relative flex h-auto max-w-[94vw] cursor-grab touch-none flex-col border border-[#d5ccbe] active:cursor-grabbing`}
     >
       {/* ドラッグ時プレビュースタンプ（操作中のみ出現） */}
       <div
@@ -180,6 +180,11 @@ export function PrintCard({
           {item.title}
         </h3>
 
+        {/* チラシ系はタイトル直下に写真＋POPを配置して本物のチラシレイアウトにする */}
+        {item.visual?.kind === "coupon-box" && (
+          <PrintVisual visual={item.visual} />
+        )}
+
         {/* 書類内の要項・明細行 */}
         {item.metaLines.length > 0 && (
           <div
@@ -212,13 +217,15 @@ export function PrintCard({
           ))}
         </div>
 
-        {/* 図・表・記入欄・バーコード等の実物パーツ */}
-        {item.visual && <PrintVisual visual={item.visual} />}
+        {/* 図・表・記入欄・バーコード等の実物パーツ（チラシ以外） */}
+        {item.visual && item.visual.kind !== "coupon-box" && (
+          <PrintVisual visual={item.visual} />
+        )}
       </div>
 
       {/* ひっかけ用の黄色い付箋メモ（本文の下に配置し絶対に重ならないようにする） */}
       {item.stickyNote && (
-        <div className="sticky-note mt-2.5 w-52 max-w-full self-end whitespace-pre-line p-2 text-[11px] font-extrabold leading-snug">
+        <div className="sticky-note mt-2 w-52 max-w-full shrink-0 self-end whitespace-pre-line p-2 text-[11px] font-extrabold leading-snug">
           <div className="mb-0.5 text-[9.5px] text-[#8a6d00]">📌 付箋メモ</div>
           {item.stickyNote}
         </div>
@@ -226,7 +233,7 @@ export function PrintCard({
 
       {/* 差出人・発行元フッター */}
       <div
-        className={`mt-2 pt-1.5 text-[10px] text-[#787168] ${
+        className={`mt-2 shrink-0 pt-1.5 text-[10px] text-[#787168] ${
           isReceipt
             ? "border-t border-dashed border-[#9e978e] text-center"
             : "border-t border-[#ece6dc] text-right"

@@ -37,7 +37,7 @@ const STACK_THEME_CLASS: Record<PrintTheme, string> = {
   "theme-invoice":
     "bg-[#fdfeff] border-t-[4px] border-t-[#2471a3] border-b-[3px] border-b-[#b1c5d6]",
   "theme-flyer":
-    "bg-[#fffdf0] border-2 border-dashed border-[#e67e22] border-b-[3px] border-b-[#d49d5e]",
+    "bg-[#fffef8] border-t-[4px] border-t-[#d93829] border-b-[3px] border-b-[#d4a03a]",
   "theme-memo":
     "bg-[#fffef5] border-l-[4px] border-l-[#d4ac0d] border-b-[3px] border-b-[#cfc286]",
   "theme-scrap":

@@ -300,3 +300,353 @@ body,
 .animate-phase-pop {
   animation: phaseBannerPop 1.9s ease-out forwards;
 }
+
+/* =========================================
+   Game Feel / Juice 演出アニメーション
+   ========================================= */
+
+/* 左奥：卓上シュレッダーの駆動振動（連打でも再始動するようA/B2種を交互使用） */
+@keyframes shredderVibrateA {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(-2px, 1px, 0) rotate(-0.7deg); }
+  36% { transform: translate3d(2px, -1px, 0) rotate(0.7deg); }
+  56% { transform: translate3d(-1.5px, 1px, 0) rotate(-0.4deg); }
+  78% { transform: translate3d(1.5px, 0, 0) rotate(0.4deg); }
+}
+
+@keyframes shredderVibrateB {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(2px, 1px, 0) rotate(0.7deg); }
+  36% { transform: translate3d(-2px, -1px, 0) rotate(-0.7deg); }
+  56% { transform: translate3d(1.5px, 1px, 0) rotate(0.4deg); }
+  78% { transform: translate3d(-1.5px, 0, 0) rotate(-0.4deg); }
+}
+
+.animate-shredder-vibrate-a {
+  animation: shredderVibrateA 0.22s linear;
+}
+
+.animate-shredder-vibrate-b {
+  animation: shredderVibrateB 0.22s linear;
+}
+
+/* シュレッダー電源LEDの瞬間発光 */
+@keyframes shredderLedFlashA {
+  0% {
+    background-color: #bbf7d0;
+    box-shadow: 0 0 14px 4px rgba(134, 239, 172, 0.98);
+    transform: scale(1.32);
+  }
+  100% {
+    background-color: #22c55e;
+    box-shadow: 0 0 6px rgba(34, 197, 94, 0.85);
+    transform: scale(1);
+  }
+}
+
+@keyframes shredderLedFlashB {
+  0% {
+    background-color: #bbf7d0;
+    box-shadow: 0 0 14px 4px rgba(134, 239, 172, 0.98);
+    transform: scale(1.32);
+  }
+  100% {
+    background-color: #22c55e;
+    box-shadow: 0 0 6px rgba(34, 197, 94, 0.85);
+    transform: scale(1);
+  }
+}
+
+.animate-shredder-led-a {
+  animation: shredderLedFlashA 0.26s ease-out;
+}
+
+.animate-shredder-led-b {
+  animation: shredderLedFlashB 0.26s ease-out;
+}
+
+/* シュレッダー投入口スリットの一瞬の光 */
+@keyframes shredderSlitFlash {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+.animate-shredder-slit-flash {
+  animation: shredderSlitFlash 0.24s ease-out forwards;
+}
+
+/* 右奥：必要紙束の着地バウンド（2px沈んでスッと弾む） */
+@keyframes keepPileBounceA {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  32% { transform: translate3d(0, 4.5px, 0) scale(1.02, 0.96); }
+  68% { transform: translate3d(0, -2px, 0) scale(0.995, 1.015); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes keepPileBounceB {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  32% { transform: translate3d(0, 4.5px, 0) scale(1.02, 0.96); }
+  68% { transform: translate3d(0, -2px, 0) scale(0.995, 1.015); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.animate-keep-bounce-a {
+  animation: keepPileBounceA 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-keep-bounce-b {
+  animation: keepPileBounceB 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 右奥：紙束表面を斜めに走る清潔感のある白い光沢ライン（シマー） */
+@keyframes keepShimmerSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-130%) skewX(-24deg);
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(150%) skewX(-24deg);
+  }
+}
+
+.animate-keep-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.88) 48%,
+    rgba(167, 243, 208, 0.75) 62%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: keepShimmerSweep 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 左奥シュレッダー：紙が投入口スリットへズズズッと飲み込まれる動き */
+@keyframes shredPaperFeed {
+  0% {
+    transform: translateY(-4px) scaleY(1);
+    opacity: 0.98;
+  }
+  25% {
+    transform: translateY(10px) scaleY(0.96);
+    opacity: 1;
+  }
+  55% {
+    transform: translateY(26px) scaleY(0.94);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(54px) scaleY(0.9);
+    opacity: 0;
+  }
+}
+
+.animate-shred-paper-feed {
+  animation: shredPaperFeed 0.28s linear forwards;
+}
+
+/* 左奥シュレッダー窓内：細長い短冊リボンが上からザーッと降り落ちる */
+@keyframes shredRibbonDrop {
+  0% {
+    transform: translateY(-10px) scaleY(0.4);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.96;
+  }
+  100% {
+    transform: translateY(96px) scaleY(1.1);
+    opacity: 0.15;
+  }
+}
+
+.animate-shred-ribbon-drop {
+  animation: shredRibbonDrop 0.38s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+/* 右奥紙束：ピシッと揃った瞬間の輪郭フラッシュ */
+@keyframes keepAlignFlash {
+  0% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-keep-align-flash {
+  animation: keepAlignFlash 0.32s ease-out forwards;
+}
+
+/* 仕分け飛翔ゴーストカード：左奥シュレッダー投入口へ吸い込まれる軌道（220ms） */
+@keyframes flyToShredder {
+  0% {
+    opacity: 0.96;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  65% {
+    opacity: 0.92;
+    transform: translate3d(-128px, -116px, 0) scale(0.56) rotate(-14deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-155px, -158px, 0) scale(0.32, 0.14) rotate(-8deg);
+  }
+}
+
+.animate-fly-to-shredder {
+  animation: flyToShredder 0.22s cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+}
+
+/* 仕分け飛翔ゴーストカード：右奥必要紙束へピシッと滑り込む軌道（220ms） */
+@keyframes flyToKeep {
+  0% {
+    opacity: 0.96;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  70% {
+    opacity: 0.94;
+    transform: translate3d(125px, -112px, 0) scale(0.54) rotate(8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(156px, -148px, 0) scale(0.36) rotate(3deg);
+  }
+}
+
+.animate-fly-to-keep {
+  animation: flyToKeep 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 次のカードが手前へスッと軽く浮き上がるアニメーション */
+@keyframes cardRise {
+  0% {
+    transform: translate3d(0, 8px, 0) scale(0.965);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-card-rise {
+  animation: cardRise 0.17s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* HUD：コンボ加算時の軽いスケールバウンド */
+@keyframes comboPopA {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+
+@keyframes comboPopB {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+
+.animate-combo-pop-a {
+  animation: comboPopA 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-combo-pop-b {
+  animation: comboPopB 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* HUD：残り10秒以下のタイムバー赤脈動 */
+@keyframes dangerBarPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(255, 77, 61, 0.55);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 0 12px 2px rgba(255, 77, 61, 0.9);
+    filter: brightness(1.18);
+  }
+}
+
+.animate-danger-bar-pulse {
+  animation: dangerBarPulse 0.65s ease-in-out infinite;
+}
+
+/* ひっかけ・難問見破りバッジのポップアップ演出 */
+@keyframes trickyBadgePop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.75);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -2px) scale(1.08);
+  }
+  30%, 76% {
+    opacity: 1;
+    transform: translate(-50%, -4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -18px) scale(0.94);
+  }
+}
+
+.animate-tricky-badge {
+  animation: trickyBadgePop 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* =========================================================
+   マルチエンディング・ショート演出＆リザルト背景アンビエント
+   ========================================================= */
+@keyframes ending-flashlight {
+  0%, 100% { transform: translate(-22px, -6px) scale(0.96); }
+  50% { transform: translate(24px, 8px) scale(1.06); }
+}
+
+@keyframes ending-shred-fly {
+  0% { transform: translateY(20px) rotate(-10deg); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-150px) rotate(18deg); opacity: 0; }
+}
+
+@keyframes ending-pop-burst {
+  0% { transform: scale(0.45); opacity: 0; }
+  65% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes ending-tower-sway {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+
+@keyframes ending-wind-sweep {
+  0% { transform: translateX(-140px); opacity: 0; }
+  25% { opacity: 0.9; }
+  100% { transform: translateX(520px); opacity: 0; }
+}
+
+@keyframes ending-avalanche-drop {
+  0% { transform: translateY(-60px) rotate(-18deg); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(150px) rotate(14deg); opacity: 0.9; }
+}
+
+@keyframes ending-progress {
+  0% { width: 0%; }
+  100% { width: 100%; }
+}
+
+@keyframes ambient-paper-fall {
+  0% { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 0; }
+  15% { opacity: 0.7; }
+  85% { opacity: 0.55; }
+  100% { transform: translate3d(28px, 110vh, 0) rotate(260deg); opacity: 0; }
+}
+
+@keyframes ambient-float-up {
+  0% { transform: translate3d(0, 0, 0) scale(0.7); opacity: 0; }
+  30% { opacity: 0.75; }
+  100% { transform: translate3d(-12px, -90vh, 0) scale(1.2); opacity: 0; }
+}

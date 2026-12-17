@@ -2,19 +2,38 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   evaluateChoice,
   FEVER_COMBO_THRESHOLD,
+  FEVER_DURATION_SEC,
+  FEVER_TIME_BONUS_SEC,
   GAME_DURATION_SEC,
-  getComboMultiplier
+  getComboMultiplier,
+  MIN_INPUT_INTERVAL_MS,
+  MISS_INPUT_LOCK_MS,
+  MISS_PENALTY_SEC
 } from "../domain/judge";
-import { generateNextPrint } from "../domain/printGenerator";
+import {
+  type DifficultyPhase,
+  generateNextPrint,
+  getDifficultyPhase
+} from "../domain/printGenerator";
 import { soundEngine } from "../domain/sound";
-import type { GameResult, PrintItem, SortChoice } from "../types/game";
+import type {
+  GameResult,
+  MistakeRecord,
+  PrintItem,
+  SortChoice
+} from "../types/game";
 import {
   CoverPrintCard,
   type CoverExitDirection
 } from "./CoverPrintCard";
+import {
+  DeskEffectsCanvas,
+  type DeskEffectEvent
+} from "./DeskEffectsCanvas";
 import { PrintCard } from "./PrintCard";
 import {
   SortedPilesBackdrop,
+  type SortBackdropEvent,
   type SortedPaperRecord
 } from "./SortedPilesBackdrop";
 
@@ -38,6 +57,18 @@ interface FloatingScore {
   readonly id: number;
   readonly text: string;
   readonly fever: boolean;
+}
+
+interface FlyingCard {
+  readonly id: number;
+  readonly item: PrintItem;
+  readonly side: SortChoice;
+}
+
+interface TrickyBadgeState {
+  readonly id: number;
+  readonly text: string;
+  readonly isSubtle: boolean;
 }
 
 /**
@@ -74,13 +105,17 @@ export function PlayScreen({
   );
   const [timeLeft, setTimeLeft] = useState(GAME_DURATION_SEC);
   const [score, setScore] = useState(0);
+  const [displayScore, setDisplayScore] = useState(0);
+  const displayScoreRef = useRef(0);
   const [combo, setCombo] = useState(0);
   const [isFever, setIsFever] = useState(false);
+  const [feverTimeLeft, setFeverTimeLeft] = useState(0);
+  const [inputLocked, setInputLocked] = useState(false);
   const [currentPrint, setCurrentPrint] = useState<PrintItem>(() =>
-    generateNextPrint(baseDate, 0, null)
+    generateNextPrint(baseDate, 0, null, Math.random, 0)
   );
   const [nextPrint, setNextPrint] = useState<PrintItem>(() =>
-    generateNextPrint(baseDate, 1, null)
+    generateNextPrint(baseDate, 1, null, Math.random, 0)
   );
   const [dragDir, setDragDir] = useState<SortChoice | null>(null);
   const [flashZone, setFlashZone] = useState<SortChoice | null>(null);
@@ -92,8 +127,18 @@ export function PlayScreen({
 
   // Juice演出用の状態
   const [missEffectId, setMissEffectId] = useState<number | null>(null);
+  const [timeBonusEffectId, setTimeBonusEffectId] = useState<number | null>(
+    null
+  );
   const [missFlash, setMissFlash] = useState(false);
   const [floatingScore, setFloatingScore] = useState<FloatingScore | null>(null);
+  const [trickyBadge, setTrickyBadge] = useState<TrickyBadgeState | null>(null);
+  const [flyingCards, setFlyingCards] = useState<readonly FlyingCard[]>([]);
+  const [lastSortEvent, setLastSortEvent] = useState<SortBackdropEvent | null>(
+    null
+  );
+  const [deskEffectEvent, setDeskEffectEvent] =
+    useState<DeskEffectEvent | null>(null);
   const [phaseBanner, setPhaseBanner] = useState<{
     readonly id: number;
     readonly text: string;
@@ -106,8 +151,16 @@ export function PlayScreen({
     totalSorted: 0,
     correctCount: 0,
     mistakeCount: 0,
+    trickyCorrectCount: 0,
+    trickyEncountered: 0,
+    trashChosenCount: 0,
+    keepChosenCount: 0,
+    mistakes: [] as MistakeRecord[],
     mistakesLog: [] as string[],
     timeLeft: GAME_DURATION_SEC,
+    elapsedSec: 0,
+    feverTimeLeft: 0,
+    currentPhase: 1 as DifficultyPhase,
     finished: false
   });
   const currentPrintRef = useRef<PrintItem>(currentPrint);
@@ -115,11 +168,19 @@ export function PlayScreen({
   const nextPrintRef = useRef<PrintItem>(nextPrint);
   nextPrintRef.current = nextPrint;
 
+  // 連打防止・ミス後入力ロック制御用
+  const lastInputTimeRef = useRef<number>(0);
+  const inputLockUntilRef = useRef<number>(0);
+
   const toastTimerRef = useRef<number | null>(null);
   const flashTimerRef = useRef<number | null>(null);
   const missFlashTimerRef = useRef<number | null>(null);
+  const inputLockTimerRef = useRef<number | null>(null);
   const phaseBannerTimerRef = useRef<number | null>(null);
+  const trickyBadgeTimerRef = useRef<number | null>(null);
   const coverTimerRef = useRef<number | null>(null);
+  const flyingTimersRef = useRef<Set<number>>(new Set());
+  const lastTickSecRef = useRef<number>(Math.ceil(GAME_DURATION_SEC));
   const floatSeqRef = useRef(0);
 
   const startPlaying = useCallback(
@@ -147,11 +208,28 @@ export function PlayScreen({
       correctCount: statsRef.current.correctCount,
       mistakeCount: statsRef.current.mistakeCount,
       maxCombo: statsRef.current.maxCombo,
+      trickyCorrectCount: statsRef.current.trickyCorrectCount,
+      trickyEncountered: statsRef.current.trickyEncountered,
+      trashChosenCount: statsRef.current.trashChosenCount,
+      keepChosenCount: statsRef.current.keepChosenCount,
+      mistakes: [...statsRef.current.mistakes],
       mistakesLog: [...statsRef.current.mistakesLog]
     });
   }, [onFinish]);
 
-  // playing 状態のときのみ60秒カウントダウンを進行する
+  const triggerPhaseBanner = useCallback((text: string) => {
+    if (phaseBannerTimerRef.current !== null) {
+      clearTimeout(phaseBannerTimerRef.current);
+    }
+    floatSeqRef.current += 1;
+    setPhaseBanner({ id: floatSeqRef.current, text });
+    phaseBannerTimerRef.current = window.setTimeout(
+      () => setPhaseBanner(null),
+      1950
+    );
+  }, []);
+
+  // playing 状態のときのみ60秒カウントダウン・FEVERタイマー・3フェーズ移行を進行する
   useEffect(() => {
     if (phase !== "playing") return;
 
@@ -162,8 +240,42 @@ export function PlayScreen({
       if (statsRef.current.finished) return;
       const dt = Math.max(0, (now - lastTime) / 1000);
       lastTime = now;
+
+      statsRef.current.elapsedSec += dt;
       statsRef.current.timeLeft = Math.max(0, statsRef.current.timeLeft - dt);
       setTimeLeft(statsRef.current.timeLeft);
+
+      // 残り5〜1秒の毎秒切り替わり時に静かなカウントダウンチック音を鳴らす
+      const currentCeilSec = Math.ceil(statsRef.current.timeLeft);
+      if (currentCeilSec !== lastTickSecRef.current) {
+        if (currentCeilSec >= 1 && currentCeilSec <= 5) {
+          soundEngine.playTick();
+        }
+        lastTickSecRef.current = currentCeilSec;
+      }
+
+      // 時間制FEVERゾーンのカウントダウン
+      if (statsRef.current.feverTimeLeft > 0) {
+        statsRef.current.feverTimeLeft = Math.max(
+          0,
+          statsRef.current.feverTimeLeft - dt
+        );
+        setFeverTimeLeft(statsRef.current.feverTimeLeft);
+        if (statsRef.current.feverTimeLeft <= 0) {
+          setIsFever(false);
+        }
+      }
+
+      // 60秒3フェーズ移行時のカットイン演出（20秒 / 45秒）
+      const nextPhase = getDifficultyPhase(statsRef.current.elapsedSec);
+      if (nextPhase !== statsRef.current.currentPhase) {
+        statsRef.current.currentPhase = nextPhase;
+        if (nextPhase === 2) {
+          triggerPhaseBanner("⚠️ LEVEL 2：ひっかけ＆微妙な書類が増加！");
+        } else if (nextPhase === 3) {
+          triggerPhaseBanner("🔥 LAST SPURT! 難問ラッシュ突入！");
+        }
+      }
 
       if (statsRef.current.timeLeft <= 0) {
         finishOnce();
@@ -176,18 +288,51 @@ export function PlayScreen({
     return () => {
       cancelAnimationFrame(rafId);
     };
-  }, [phase, finishOnce]);
+  }, [phase, finishOnce, triggerPhaseBanner]);
+
+  // スコア表示の高速ロールアップ（実スコアへ滑らかにパラパラ追従する）
+  useEffect(() => {
+    if (displayScoreRef.current === score) return;
+
+    let rafId = 0;
+    const step = () => {
+      const current = displayScoreRef.current;
+      const diff = score - current;
+      if (Math.abs(diff) <= 3) {
+        displayScoreRef.current = score;
+        setDisplayScore(score);
+        return;
+      }
+      const next =
+        current + Math.sign(diff) * Math.max(4, Math.ceil(Math.abs(diff) * 0.28));
+      displayScoreRef.current = next;
+      setDisplayScore(next);
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(rafId);
+    };
+  }, [score]);
 
   // アンマウント時のタイマー掃除
   useEffect(() => {
+    const flyingTimers = flyingTimersRef.current;
     return () => {
       if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
       if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
       if (missFlashTimerRef.current !== null)
         clearTimeout(missFlashTimerRef.current);
+      if (inputLockTimerRef.current !== null)
+        clearTimeout(inputLockTimerRef.current);
       if (phaseBannerTimerRef.current !== null)
         clearTimeout(phaseBannerTimerRef.current);
+      if (trickyBadgeTimerRef.current !== null)
+        clearTimeout(trickyBadgeTimerRef.current);
       if (coverTimerRef.current !== null) clearTimeout(coverTimerRef.current);
+      flyingTimers.forEach((timerId) => clearTimeout(timerId));
+      flyingTimers.clear();
     };
   }, []);
 
@@ -202,30 +347,63 @@ export function PlayScreen({
     );
   }, []);
 
-  const triggerPhaseBanner = useCallback((text: string) => {
-    if (phaseBannerTimerRef.current !== null) {
-      clearTimeout(phaseBannerTimerRef.current);
-    }
-    floatSeqRef.current += 1;
-    setPhaseBanner({ id: floatSeqRef.current, text });
-    phaseBannerTimerRef.current = window.setTimeout(
-      () => setPhaseBanner(null),
-      1950
-    );
-  }, []);
-
   const handleChoice = useCallback(
     (choice: SortChoice) => {
       if (phase !== "playing" || statsRef.current.finished) return;
 
+      // 連打対策：ミス後の入力ロック(700ms)＆極端な連続入力(150ms未満)を無視
+      const now = performance.now();
+      if (now < inputLockUntilRef.current) return;
+      if (now - lastInputTimeRef.current < MIN_INPUT_INTERVAL_MS) return;
+      lastInputTimeRef.current = now;
+
       const item = currentPrintRef.current;
-      const evaluation = evaluateChoice(choice, item, statsRef.current.combo);
+      const isCurrentlyFever = statsRef.current.feverTimeLeft > 0;
+      const evaluation = evaluateChoice(
+        choice,
+        item,
+        statsRef.current.combo,
+        isCurrentlyFever
+      );
 
       if (flashTimerRef.current !== null) {
         clearTimeout(flashTimerRef.current);
       }
       setFlashZone(choice);
       flashTimerRef.current = window.setTimeout(() => setFlashZone(null), 160);
+
+      // 非ブロッキングの飛翔ゴーストカードを生成（220msで左シュレッダー／右紙束へ飛翔）
+      floatSeqRef.current += 1;
+      const sortEventId = floatSeqRef.current;
+      const flyingEntry: FlyingCard = {
+        id: sortEventId,
+        item,
+        side: choice
+      };
+      setFlyingCards((prev) => [...prev.slice(-4), flyingEntry]);
+      const flyTimer = window.setTimeout(() => {
+        flyingTimersRef.current.delete(flyTimer);
+        setFlyingCards((prev) => prev.filter((c) => c.id !== sortEventId));
+      }, 235);
+      flyingTimersRef.current.add(flyTimer);
+
+      // 背景（シュレッダー吸い込み／右紙束ピシッと整列）＆ 透過Canvas物理パーティクルは
+      // 飛翔カードが奥へ届くタイミング（115ms後）に合わせて発火させ、因果関係をリアルにする
+      const isTrickyItem =
+        item.tricky || item.tier === "tricky" || item.tier === "subtle";
+      const impactTimer = window.setTimeout(() => {
+        flyingTimersRef.current.delete(impactTimer);
+        setLastSortEvent({ id: sortEventId, side: choice, theme: item.theme });
+        setDeskEffectEvent({
+          id: sortEventId,
+          side: choice,
+          theme: item.theme,
+          isTricky: isTrickyItem,
+          isFever: evaluation.isFever,
+          isCorrect: evaluation.isCorrect
+        });
+      }, 115);
+      flyingTimersRef.current.add(impactTimer);
 
       // 背景の仕分け済みプリント山へ追加
       if (choice === "trash") {
@@ -257,14 +435,37 @@ export function PlayScreen({
       }
 
       statsRef.current.totalSorted += 1;
+      if (choice === "trash") {
+        statsRef.current.trashChosenCount += 1;
+      } else {
+        statsRef.current.keepChosenCount += 1;
+      }
+      if (isTrickyItem) {
+        statsRef.current.trickyEncountered += 1;
+      }
 
       if (evaluation.isCorrect) {
         statsRef.current.correctCount += 1;
+        if (item.tricky || item.tier === "tricky" || item.tier === "subtle") {
+          statsRef.current.trickyCorrectCount += 1;
+        }
         statsRef.current.combo = evaluation.nextCombo;
         if (evaluation.nextCombo > statsRef.current.maxCombo) {
           statsRef.current.maxCombo = evaluation.nextCombo;
         }
         statsRef.current.score += evaluation.gainedScore;
+
+        // 10コンボごと（10, 20, 30...）に8.0秒の時間制FEVER突入＆残り時間+3.0秒回復
+        if (evaluation.justEnteredFever) {
+          statsRef.current.feverTimeLeft = FEVER_DURATION_SEC;
+          setFeverTimeLeft(FEVER_DURATION_SEC);
+          statsRef.current.timeLeft = Math.min(
+            GAME_DURATION_SEC,
+            statsRef.current.timeLeft + evaluation.timeBonusSec
+          );
+          floatSeqRef.current += 1;
+          setTimeBonusEffectId(floatSeqRef.current);
+        }
 
         // フローティングスコア演出
         floatSeqRef.current += 1;
@@ -274,10 +475,28 @@ export function PlayScreen({
           fever: evaluation.isFever
         });
 
+        // ひっかけ・難問見破り専用バッジ表示
+        if (item.tier === "subtle" || item.tier === "tricky" || item.tricky) {
+          if (trickyBadgeTimerRef.current !== null) {
+            clearTimeout(trickyBadgeTimerRef.current);
+          }
+          floatSeqRef.current += 1;
+          const isSubtle = item.tier === "subtle";
+          setTrickyBadge({
+            id: floatSeqRef.current,
+            text: isSubtle ? "💎 難問見破り +100pt" : "🔎 見破り +50pt",
+            isSubtle
+          });
+          trickyBadgeTimerRef.current = window.setTimeout(
+            () => setTrickyBadge(null),
+            960
+          );
+        }
+
+        // 3層合成の仕分け正解音（FEVER突入時はジングルも重ねる）
+        soundEngine.playSortSuccess(choice, evaluation.nextCombo, isTrickyItem);
         if (evaluation.justEnteredFever) {
           soundEngine.playFever();
-        } else {
-          soundEngine.playCorrect(evaluation.nextCombo);
         }
 
         if (evaluation.feedbackMessage) {
@@ -285,14 +504,35 @@ export function PlayScreen({
         }
       } else {
         statsRef.current.mistakeCount += 1;
-        statsRef.current.combo = 0;
+        // ミス時はコンボ半減＋FEVER解除＋2.5秒ペナルティ
+        statsRef.current.combo = evaluation.nextCombo;
+        statsRef.current.feverTimeLeft = 0;
+        setFeverTimeLeft(0);
         statsRef.current.timeLeft = Math.max(
           0,
           statsRef.current.timeLeft - evaluation.timePenaltySec
         );
         statsRef.current.mistakesLog.push(item.missMsg);
+        statsRef.current.mistakes.push({
+          printId: item.id,
+          title: item.title,
+          answer: item.answer,
+          chosen: choice,
+          tricky: item.tricky,
+          missMsg: item.missMsg
+        });
 
-        // ミス時の赤ビネット＋「×」＋タイマー「-3.0秒」演出（紙束は再マウントさせない）
+        // ミス後 700ms の入力ロック
+        inputLockUntilRef.current = now + MISS_INPUT_LOCK_MS;
+        setInputLocked(true);
+        if (inputLockTimerRef.current !== null) {
+          clearTimeout(inputLockTimerRef.current);
+        }
+        inputLockTimerRef.current = window.setTimeout(() => {
+          setInputLocked(false);
+        }, MISS_INPUT_LOCK_MS);
+
+        // ミス時の赤ビネット＋「×」＋タイマー「-2.5秒」演出（紙束は再マウントさせない）
         floatSeqRef.current += 1;
         setMissEffectId(floatSeqRef.current);
         setMissFlash(true);
@@ -310,16 +550,9 @@ export function PlayScreen({
         }
       }
 
-      // 難易度フェーズ切替のゲーム風カットイン
-      if (statsRef.current.totalSorted === 4) {
-        triggerPhaseBanner("⚠️ LEVEL 2：期限切れ・支払済に注意！");
-      } else if (statsRef.current.totalSorted === 10) {
-        triggerPhaseBanner("🔥 LEVEL 3：カオス突入（見本・ダミー付箋あり）");
-      }
-
       setScore(statsRef.current.score);
       setCombo(statsRef.current.combo);
-      setIsFever(evaluation.isFever);
+      setIsFever(statsRef.current.feverTimeLeft > 0);
       setTimeLeft(statsRef.current.timeLeft);
 
       if (statsRef.current.timeLeft <= 0) {
@@ -331,12 +564,14 @@ export function PlayScreen({
       const upcomingPrint = generateNextPrint(
         baseDate,
         statsRef.current.totalSorted + 1,
-        promotedPrint.title
+        promotedPrint.title,
+        Math.random,
+        statsRef.current.elapsedSec
       );
       setCurrentPrint(promotedPrint);
       setNextPrint(upcomingPrint);
     },
-    [baseDate, finishOnce, phase, showFeedback, triggerPhaseBanner]
+    [baseDate, finishOnce, phase, showFeedback]
   );
 
   // キーボード操作（ready時は任意キーで即開始、playing時は左右仕分け）
@@ -374,8 +609,13 @@ export function PlayScreen({
   const isDanger = phase === "playing" && timeLeft <= 10.0;
   const activeTrash = dragDir === "trash" || flashZone === "trash";
   const activeKeep = dragDir === "keep" || flashZone === "keep";
-  const feverRemaining = Math.max(0, FEVER_COMBO_THRESHOLD - combo);
-  const feverProgress = Math.min(1, combo / FEVER_COMBO_THRESHOLD);
+  const comboMod = combo % FEVER_COMBO_THRESHOLD;
+  const feverRemaining = FEVER_COMBO_THRESHOLD - comboMod;
+  const feverProgress = comboMod / FEVER_COMBO_THRESHOLD;
+  const feverTimeRatio = Math.max(
+    0,
+    Math.min(1, feverTimeLeft / FEVER_DURATION_SEC)
+  );
 
   return (
     <section className="relative flex h-full w-full flex-col justify-between gap-2 px-2.5 pt-2.5 sm:px-4 sm:pt-3">
@@ -434,7 +674,15 @@ export function PlayScreen({
               key={`pen-${missEffectId}`}
               className="animate-penalty-float pointer-events-none absolute left-1/2 top-full z-40 mt-0.5 whitespace-nowrap rounded-full bg-[#c93b2b] px-2 py-0.5 text-[11px] font-black text-white shadow-sm"
             >
-              -3.0秒!
+              -{MISS_PENALTY_SEC.toFixed(1)}秒!
+            </div>
+          )}
+          {timeBonusEffectId !== null && (
+            <div
+              key={`bonus-${timeBonusEffectId}`}
+              className="animate-penalty-float pointer-events-none absolute left-1/2 top-full z-40 mt-0.5 whitespace-nowrap rounded-full bg-[#1f7a5c] px-2.5 py-0.5 text-[11px] font-black text-[#fff3b0] shadow-sm"
+            >
+              +{FEVER_TIME_BONUS_SEC.toFixed(1)}秒!
             </div>
           )}
           <div className="flex items-baseline justify-between gap-2">
@@ -452,12 +700,16 @@ export function PlayScreen({
               <span className="text-[10px] font-bold text-[#e6d5bf]">秒</span>
             </div>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-black/40">
+          <div
+            className={`h-2 w-full overflow-hidden rounded-full bg-black/40 ${
+              isDanger ? "animate-danger-bar-pulse ring-1 ring-[#ff4d3d]/80" : ""
+            }`}
+          >
             <div
               style={{ transform: `scaleX(${timeRatio})` }}
               className={`h-full w-full origin-left rounded-full ${
                 isDanger
-                  ? "bg-gradient-to-r from-[#ff4d3d] to-[#ff8c7a]"
+                  ? "bg-gradient-to-r from-[#ff3b2f] via-[#ff6b5e] to-[#ff9b8f]"
                   : "bg-gradient-to-r from-[#2ecc71] to-[#7bed9f]"
               }`}
             />
@@ -471,7 +723,7 @@ export function PlayScreen({
               {phase === "ready" ? "BEST" : "SCORE"}
             </div>
             <div className="text-lg font-black leading-tight tabular-nums text-[#ffd166] sm:text-xl">
-              {(phase === "ready" ? localHighscore : score).toLocaleString()}
+              {(phase === "ready" ? localHighscore : displayScore).toLocaleString()}
             </div>
           </div>
 
@@ -545,18 +797,34 @@ export function PlayScreen({
         {phase === "playing" && (
           <div className="pointer-events-none absolute left-1/2 top-2 z-30 flex -translate-x-1/2 flex-col items-center gap-1">
             {isFever ? (
-              <div className="whitespace-nowrap rounded-full bg-gradient-to-r from-[#e67e22] via-[#f1c40f] to-[#e67e22] px-3.5 py-0.5 text-[11px] font-black text-[#2b1d00] shadow-md">
-                ✨ 片付けゾーン！ {combo} COMBO（スコア2倍） ✨
+              <div
+                className={`${
+                  combo % 2 === 0 ? "animate-combo-pop-a" : "animate-combo-pop-b"
+                } flex flex-col items-center gap-0.5 rounded-xl bg-gradient-to-r from-[#e67e22] via-[#f1c40f] to-[#e67e22] px-3.5 py-1 text-[#2b1d00] shadow-md`}
+              >
+                <div className="whitespace-nowrap text-[11px] font-black">
+                  ✨ FEVER ×1.5！ {combo} COMBO（残り {feverTimeLeft.toFixed(1)}秒） ✨
+                </div>
+                <div className="h-1 w-40 overflow-hidden rounded-full bg-[#2b1d00]/20">
+                  <div
+                    style={{ transform: `scaleX(${feverTimeRatio})` }}
+                    className="h-full w-full origin-left rounded-full bg-[#2b1d00]"
+                  />
+                </div>
               </div>
             ) : combo >= 2 ? (
-              <div className="flex flex-col items-center gap-0.5 rounded-xl bg-[#2b241d]/90 px-3 py-1 text-white shadow-sm">
+              <div
+                className={`${
+                  combo % 2 === 0 ? "animate-combo-pop-a" : "animate-combo-pop-b"
+                } flex flex-col items-center gap-0.5 rounded-xl bg-[#2b241d]/90 px-3 py-1 text-white shadow-sm`}
+              >
                 <div className="flex items-center gap-1.5 text-[11px] font-extrabold">
                   <span>{combo} COMBO</span>
                   <span className="rounded-full bg-[#e69d24] px-1.5 text-[10px] text-[#2b241d]">
                     x{getComboMultiplier(combo).toFixed(1)}
                   </span>
                   <span className="text-[9.5px] text-[#e6d5bf]">
-                    あと{feverRemaining}で2倍
+                    あと{feverRemaining}でFEVER
                   </span>
                 </div>
                 <div className="h-1 w-28 overflow-hidden rounded-full bg-white/20">
@@ -570,7 +838,7 @@ export function PlayScreen({
           </div>
         )}
 
-        {/* 背景：テーブル奥側の3Dプリント紙束＋上部の「不要」「必要」紙札 */}
+        {/* 背景：左奥＝卓上シュレッダー ／ 右奥＝3D必要プリント紙束 */}
         <SortedPilesBackdrop
           trashPile={trashPile}
           keepPile={keepPile}
@@ -578,7 +846,25 @@ export function PlayScreen({
           keepTotal={keepTotal}
           activeTrash={activeTrash}
           activeKeep={activeKeep}
+          lastSortEvent={lastSortEvent}
         />
+
+        {/* 60fps 透過Canvas物理パーティクル層（短冊くず・風切り線・光の粒・見破り一閃） */}
+        <DeskEffectsCanvas effectEvent={deskEffectEvent} />
+
+        {/* ひっかけ・難問見破りバッジ */}
+        {trickyBadge && (
+          <div
+            key={`tricky-${trickyBadge.id}`}
+            className={`animate-tricky-badge pointer-events-none absolute left-1/2 top-[26%] z-40 whitespace-nowrap rounded-full border-2 px-3.5 py-1 text-xs font-black tracking-wide shadow-lg sm:text-sm ${
+              trickyBadge.isSubtle
+                ? "border-[#fde68a] bg-gradient-to-r from-[#1e3a8a] via-[#4338ca] to-[#1e3a8a] text-[#fef08a]"
+                : "border-[#fcd34d] bg-gradient-to-r from-[#2b241d] via-[#453424] to-[#2b241d] text-[#ffd166]"
+            }`}
+          >
+            {trickyBadge.text}
+          </div>
+        )}
 
         {/* 正解時のフローティングスコアポップアップ */}
         {floatingScore && (
@@ -637,15 +923,37 @@ export function PlayScreen({
                     />
                   </div>
                 </div>
-                <div className="relative z-10">
+                <div
+                  key={`rise-${currentPrint.id}`}
+                  className="animate-card-rise relative z-10"
+                >
                   <PrintCard
                     key={currentPrint.id}
                     item={currentPrint}
-                    disabled={statsRef.current.finished}
+                    disabled={statsRef.current.finished || inputLocked}
                     onChoice={handleChoice}
                     onDragDirectionChange={setDragDir}
                   />
                 </div>
+
+                {/* 非ブロッキング飛翔ゴーストカード（連打・高速操作を一切阻害しない） */}
+                {flyingCards.map((fc) => (
+                  <div
+                    key={`fly-${fc.id}`}
+                    className={`pointer-events-none absolute inset-0 z-30 flex items-end justify-center ${
+                      fc.side === "trash"
+                        ? "animate-fly-to-shredder"
+                        : "animate-fly-to-keep"
+                    }`}
+                  >
+                    <PrintCard
+                      item={fc.item}
+                      disabled
+                      onChoice={() => {}}
+                      onDragDirectionChange={() => {}}
+                    />
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -666,16 +974,26 @@ export function PlayScreen({
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
+              disabled={inputLocked}
               onClick={() => handleChoice("trash")}
-              className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#e55347] to-[#c93b2b] px-3 py-3.5 text-base font-black text-white shadow-[0_5px_0_#8f2419,0_6px_14px_rgba(0,0,0,0.28)] transition active:translate-y-0.5 active:shadow-[0_2px_0_#8f2419]"
+              className={`flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#e55347] to-[#c93b2b] px-3 py-3.5 text-base font-black text-white shadow-[0_5px_0_#8f2419,0_6px_14px_rgba(0,0,0,0.28)] transition ${
+                inputLocked
+                  ? "cursor-not-allowed opacity-55 brightness-75"
+                  : "cursor-pointer active:translate-y-0.5 active:shadow-[0_2px_0_#8f2419]"
+              }`}
             >
               <span>←</span>
               <span>捨てる（不要）</span>
             </button>
             <button
               type="button"
+              disabled={inputLocked}
               onClick={() => handleChoice("keep")}
-              className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2d8f6d] to-[#1f7a5c] px-3 py-3.5 text-base font-black text-white shadow-[0_5px_0_#14533e,0_6px_14px_rgba(0,0,0,0.28)] transition active:translate-y-0.5 active:shadow-[0_2px_0_#14533e]"
+              className={`flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2d8f6d] to-[#1f7a5c] px-3 py-3.5 text-base font-black text-white shadow-[0_5px_0_#14533e,0_6px_14px_rgba(0,0,0,0.28)] transition ${
+                inputLocked
+                  ? "cursor-not-allowed opacity-55 brightness-75"
+                  : "cursor-pointer active:translate-y-0.5 active:shadow-[0_2px_0_#14533e]"
+              }`}
             >
               <span>残す（必要）</span>
               <span>→</span>

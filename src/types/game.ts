@@ -3,6 +3,9 @@
 /** 仕分け先の選択肢（trash: 不要 / keep: 必要） */
 export type SortChoice = "trash" | "keep";
 
+/** プリントの難易度ティア（序盤・中盤・終盤のカーブ＆見破りボーナス用） */
+export type DifficultyTier = "basic" | "tricky" | "subtle";
+
 /** プリントの見た目テーマ */
 export type PrintTheme =
   | "theme-official"
@@ -88,6 +91,8 @@ export interface PrintItem {
   readonly id: string;
   readonly answer: SortChoice;
   readonly tricky: boolean;
+  /** 難易度ティア（見破りボーナス計算・難易度カーブ制御用） */
+  readonly tier?: DifficultyTier;
   readonly theme: PrintTheme;
   readonly size: PaperSize;
   /** 文書右上の発行日や宛先など（例：保護者各位、2026年11月） */
@@ -116,6 +121,39 @@ export type GameRank = "S" | "A" | "B" | "C";
 /** 画面遷移の状態 */
 export type ScreenType = "title" | "play" | "result";
 
+/** ミスしたプリントの構造化記録（種明かし・マルチエンディング拡張用） */
+export interface MistakeRecord {
+  readonly printId: string;
+  readonly title: string;
+  readonly answer: SortChoice;
+  readonly chosen: SortChoice;
+  readonly tricky: boolean;
+  readonly missMsg: string;
+}
+
+/** マルチエンディング識別子 */
+export type EndingId =
+  | "hoarder"
+  | "minimalist"
+  | "blackout"
+  | "hawkeye"
+  | "shredder"
+  | "explosion"
+  | "perfect"
+  | "standard"
+  | "avalanche";
+
+/** マルチエンディングの定義情報 */
+export interface EndingInfo {
+  readonly id: EndingId;
+  readonly icon: string;
+  readonly name: string;
+  readonly subtitle: string;
+  readonly aftermath: string;
+  readonly hint: string;
+  readonly conditionLabel: string;
+}
+
 /** 1プレイ終了時の戦績サマリー */
 export interface GameResult {
   readonly score: number;
@@ -123,6 +161,17 @@ export interface GameResult {
   readonly correctCount: number;
   readonly mistakeCount: number;
   readonly maxCombo: number;
+  /** ひっかけ・難問（tricky / subtle）の正解数 */
+  readonly trickyCorrectCount: number;
+  /** ひっかけ・難問（tricky / subtle）の出題遭遇数 */
+  readonly trickyEncountered?: number;
+  /** 「不要（左）」を選んだ回数 */
+  readonly trashChosenCount?: number;
+  /** 「必要（右）」を選んだ回数 */
+  readonly keepChosenCount?: number;
+  /** 構造化されたミス記録一覧 */
+  readonly mistakes: readonly MistakeRecord[];
+  /** 後方互換用のミスメッセージ一覧 */
   readonly mistakesLog: readonly string[];
 }
 

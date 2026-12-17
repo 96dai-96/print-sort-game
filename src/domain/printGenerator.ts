@@ -1,4 +1,32 @@
-import type { PrintItem, SortChoice } from "../types/game";
+import type { DifficultyTier, PrintItem, SortChoice } from "../types/game";
+
+export type { DifficultyTier };
+
+/** 60秒プレイ中の難易度フェーズ（1: 序盤 / 2: 中盤 / 3: 終盤ラストスパート） */
+export type DifficultyPhase = 1 | 2 | 3;
+
+/** 経過秒数から現在の難易度フェーズを返す（0〜20秒 / 20〜45秒 / 45〜60秒） */
+export function getDifficultyPhase(elapsedSec: number): DifficultyPhase {
+  if (elapsedSec >= 45) return 3;
+  if (elapsedSec >= 20) return 2;
+  return 1;
+}
+
+/** 経過秒数に応じた各ティアの出現確率ウェイトを返す */
+export function getTierWeights(elapsedSec: number): {
+  readonly basic: number;
+  readonly tricky: number;
+  readonly subtle: number;
+} {
+  const phase = getDifficultyPhase(elapsedSec);
+  if (phase === 1) {
+    return { basic: 0.8, tricky: 0.2, subtle: 0 };
+  }
+  if (phase === 2) {
+    return { basic: 0.4, tricky: 0.45, subtle: 0.15 };
+  }
+  return { basic: 0.15, tricky: 0.5, subtle: 0.35 };
+}
 
 /** 基準日から指定日数ずらした日付文字列を返す */
 export function formatOffsetDate(
@@ -43,9 +71,6 @@ function pickOne<T>(list: readonly T[], rng: () => number): T {
   }
   return picked;
 }
-
-/** 難易度ティア（序盤・中盤・終盤のカーブ制御用） */
-export type DifficultyTier = "basic" | "tricky" | "subtle";
 
 interface PrintTemplateEntry {
   readonly tier: DifficultyTier;
@@ -1420,6 +1445,151 @@ const PRINT_TEMPLATES: readonly PrintTemplateEntry[] = [
       footer: "スイドウ救急24時",
       missMsg: "ただの『水道修理のポスティング広告』を律儀にファイリングしてしまった…"
     })
+  },
+
+  // =========================================================
+  // 18. 読み飛ばしメタ対策：チラシ風（theme-flyer）だが「必要（keep）」のプリント2種
+  // =========================================================
+  {
+    tier: "tricky",
+    answer: "keep",
+    factory: (baseDate, rng) => {
+      const validUntil = formatOffsetDate(baseDate, randInt(5, 18, rng));
+      return {
+        answer: "keep",
+        tricky: true,
+        theme: "theme-flyer",
+        size: "flyer",
+        headerMeta: "〇〇市 地域経済活性化事業",
+        title: "地域応援 1,000円商品券付きチラシ（本券持参必須）",
+        metaLines: [
+          `利用有効期限：${validUntil}まで`,
+          "対象店舗：市内加盟スーパー・ドラッグストア全120店"
+        ],
+        bodyLines: [
+          "物価高騰対策として全世帯に配布している地域応援商品券です。切り取らず本チラシのままレジでご提示ください。",
+          "※紛失時の再発行はできません。お会計2,000円以上で1,000円割引としてご利用いただけます。"
+        ],
+        visual: {
+          kind: "coupon-box",
+          badge: "¥1,000金券",
+          headline: "お買物券 ¥1,000分（本券有効）",
+          subline: `有効期限：${validUntil}まで / 加盟店共通・再発行不可`,
+          illustration: "mart"
+        },
+        footer: "〇〇市 商工会議所",
+        missMsg: "チラシ風だった『1,000円商品券（期限内）』をうっかり捨ててしまった！"
+      };
+    }
+  },
+  {
+    tier: "tricky",
+    answer: "keep",
+    factory: (baseDate) => {
+      const year = baseDate.getFullYear();
+      return {
+        answer: "keep",
+        tricky: true,
+        theme: "theme-flyer",
+        size: "flyer",
+        headerMeta: `${year}年度 保存版`,
+        title: "〇〇地区 家庭ゴミ収集カレンダー（保存版）",
+        metaLines: [
+          `適用期間：${year}年4月〜${year + 1}年3月`,
+          "※冷蔵庫など見やすい場所に貼って1年間保管してください"
+        ],
+        bodyLines: [
+          "今年度の燃えるゴミ・資源ゴミの収集曜日および分別ルール一覧です。",
+          "年末年始の特別収集日程も記載しているため、年度末まで大切に保管してください。"
+        ],
+        visual: {
+          kind: "table",
+          headers: ["ゴミ区分", "収集曜日", "出し方"],
+          rows: [
+            ["燃えるゴミ", "毎週 月・木", "朝8:30まで指定袋"],
+            ["プラ・缶・びん", "毎週 水曜", "中をすすいで分別"],
+            ["古紙・段ボール", "第2・第4 金曜", "ひもで十字に結束"]
+          ],
+          sealText: "保存版"
+        },
+        footer: "〇〇市 環境クリーン課",
+        missMsg: "カラーチラシ風の『ゴミ収集カレンダー保存版』を捨ててしまった！"
+      };
+    }
+  },
+
+  // =========================================================
+  // 19. 読み飛ばしメタ対策：subtle ティアで「必要（keep）」のプリント2種
+  // =========================================================
+  {
+    tier: "subtle",
+    answer: "keep",
+    factory: (baseDate, rng) => {
+      const deadline = formatOffsetDate(baseDate, randInt(7, 21, rng));
+      return {
+        answer: "keep",
+        tricky: true,
+        theme: "theme-official",
+        size: "a4",
+        headerMeta: "予約番号 RE-4092 / 親展",
+        title: "健康診断 再検査のご案内（要精密検査）",
+        metaLines: [
+          `受診推奨期限：${deadline}まで`,
+          "対象項目：血液検査（肝機能・血糖値）再測定"
+        ],
+        bodyLines: [
+          "先日の定期健康診断の結果、一部項目で要再検査の所見が認められました。指定医療機関にて二次検査をご受診ください。",
+          "※本通知書と予約番号は再検査時の紹介状代わりとして窓口提出が必須です（保険診療適用）。"
+        ],
+        visual: {
+          kind: "table",
+          headers: ["検査項目", "判定", "必要手続き"],
+          rows: [
+            ["空腹時血糖", "D2（要再検）", "外来予約・本票持参"],
+            ["LDLコレステロール", "C（経過観察）", "結果票と併せて確認"],
+            ["予約受付番号", "RE-4092", `${deadline}までに受診`]
+          ],
+          sealText: "重要"
+        },
+        footer: "〇〇健診センター 保健指導室",
+        missMsg: "紹介状代わりになる『健康診断の再検査案内』をうっかり捨ててしまった！"
+      };
+    }
+  },
+  {
+    tier: "subtle",
+    answer: "keep",
+    factory: (baseDate) => {
+      const targetYear = baseDate.getFullYear();
+      return {
+        answer: "keep",
+        tricky: true,
+        theme: "theme-invoice",
+        size: "a4",
+        headerMeta: "通知番号 MED-2026-881 / 原本",
+        title: "確定申告 医療費控除のお知らせ（原本保管必須）",
+        metaLines: [
+          `対象期間：${targetYear}年1月〜12月 診療分`,
+          "※確定申告時の添付・5年間保管が法令で義務付けられています"
+        ],
+        bodyLines: [
+          "本紙は医療費控除の申告手続きに使用できる正式な「医療費通知（原本）」です。診療明細書とは異なり申告証憑として有効です。",
+          "領収証の代わりとして確定申告書に転記・保管が必要なため、破棄せず大切に保管してください。"
+        ],
+        visual: {
+          kind: "table",
+          headers: ["集計区分", "件数", "自己負担額"],
+          rows: [
+            ["医科・歯科診療", "14件", "¥86,420"],
+            ["調剤薬局", "9件", "¥24,180"],
+            ["年間合計（控除対象）", "23件", "¥110,600"]
+          ],
+          sealText: "原本"
+        },
+        footer: "〇〇健康保険組合 給付課",
+        missMsg: "確定申告で必須の『医療費控除のお知らせ（原本）』を捨ててしまった！"
+      };
+    }
   }
 ];
 
@@ -1435,6 +1605,7 @@ export function generatePrintCatalog(
     tier: entry.tier,
     item: {
       ...entry.factory(baseDate, rng),
+      tier: entry.tier,
       id: `dev-print-${idx + 1}`
     }
   }));
@@ -1448,37 +1619,62 @@ export function generateAllPrints(
   return generatePrintCatalog(baseDate, rng).map((entry) => entry.item);
 }
 
-/** 進行度に応じた難易度カーブと 50:50 の必要/不要バランスで次のプリントを1枚生成する */
+/** 重み付き確率で難易度ティアを1つ抽選する */
+function pickTierByWeights(
+  weights: { readonly basic: number; readonly tricky: number; readonly subtle: number },
+  rng: () => number
+): DifficultyTier {
+  const r = rng();
+  if (r < weights.basic) return "basic";
+  if (r < weights.basic + weights.tricky) return "tricky";
+  return "subtle";
+}
+
+/**
+ * 60秒3フェーズ難易度カーブと 50:50 の必要/不要バランスで次のプリントを1枚生成する
+ * @param baseDate 今日の日付（期限計算の基準）
+ * @param totalSorted これまでの仕分け枚数（elapsedSec 未指定時のフォールバックに使用）
+ * @param previousTitle 直前に出題したタイトル（連続重複回避用）
+ * @param rng 乱数生成器
+ * @param elapsedSec プレイ開始からの経過秒数（0〜60秒）
+ */
 export function generateNextPrint(
   baseDate: Date,
   totalSorted: number,
   previousTitle: string | null = null,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  elapsedSec?: number
 ): PrintItem {
-  // 序盤(0〜3枚): basic のみ / 中盤(4〜9枚): basic + tricky / 終盤(10枚〜): 全解禁(subtle含む)
-  const allowedTiers: readonly DifficultyTier[] =
-    totalSorted < 4
-      ? ["basic"]
-      : totalSorted < 10
-        ? ["basic", "tricky"]
-        : ["basic", "tricky", "subtle"];
+  // elapsedSec が未指定の場合は totalSorted から疑似経過秒数を推定（後方互換）
+  const effectiveElapsedSec =
+    elapsedSec ?? (totalSorted < 4 ? 0 : totalSorted < 10 ? 25 : 50);
+
+  const weights = getTierWeights(effectiveElapsedSec);
+  const targetTier = pickTierByWeights(weights, rng);
 
   // 必要・不要を常に50:50バランスで抽選
   const targetAnswer: SortChoice = rng() < 0.5 ? "keep" : "trash";
 
   let pool = PRINT_TEMPLATES.filter(
-    (entry) =>
-      allowedTiers.includes(entry.tier) && entry.answer === targetAnswer
+    (entry) => entry.tier === targetTier && entry.answer === targetAnswer
   );
 
   if (pool.length === 0) {
-    pool = PRINT_TEMPLATES.filter((entry) => allowedTiers.includes(entry.tier));
+    pool = PRINT_TEMPLATES.filter((entry) => entry.tier === targetTier);
+  }
+  if (pool.length === 0) {
+    pool = PRINT_TEMPLATES.filter((entry) => entry.answer === targetAnswer);
   }
 
-  let candidates = pool.map((entry) => entry.factory(baseDate, rng));
+  let candidates = pool.map((entry) => ({
+    tier: entry.tier,
+    data: entry.factory(baseDate, rng)
+  }));
 
   if (previousTitle !== null) {
-    const filtered = candidates.filter((item) => item.title !== previousTitle);
+    const filtered = candidates.filter(
+      (candidate) => candidate.data.title !== previousTitle
+    );
     if (filtered.length > 0) {
       candidates = filtered;
     }
@@ -1487,7 +1683,8 @@ export function generateNextPrint(
   const picked = pickOne(candidates, rng);
   seqCounter += 1;
   return {
-    ...picked,
+    ...picked.data,
+    tier: picked.tier,
     id: `print-${seqCounter}-${Math.floor(rng() * 100000)}`
   };
 }

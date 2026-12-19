@@ -105,6 +105,7 @@ function isUtilityBlackoutMistake(m: MistakeRecord): boolean {
 export function evaluateEnding(result: GameResult): EndingInfo {
   const keepChosen = result.keepChosenCount ?? 0;
   const trashChosen = result.trashChosenCount ?? 0;
+  const { rank } = calculateRank(result.score);
 
   // 1. 極端プレイ系（最優先）
   if (result.totalSorted >= 10 && keepChosen === result.totalSorted && trashChosen === 0) {
@@ -114,12 +115,17 @@ export function evaluateEnding(result: GameResult): EndingInfo {
     return getEndingById("minimalist");
   }
 
-  // 2. 公共料金の誤破棄（突然の停電）
+  // 2. 完璧な机（Sランク または 15枚以上ノーミス：達成感を優先し hawkeye より上位）
+  if (rank === "S" || (result.mistakeCount === 0 && result.totalSorted >= 15)) {
+    return getEndingById("perfect");
+  }
+
+  // 3. 公共料金の誤破棄（突然の停電）
   if (result.mistakes.some(isUtilityBlackoutMistake)) {
     return getEndingById("blackout");
   }
 
-  // 3. 鷹の目マスター（ひっかけ3問以上遭遇＆全問正解＆正確率90%以上）
+  // 4. 鷹の目マスター（ひっかけ3問以上遭遇＆全問正解＆正確率90%以上）
   const accuracy = calculateAccuracy(result.correctCount, result.totalSorted);
   const trickyMistakes = result.mistakes.filter((m) => m.tricky).length;
   const encountered = result.trickyEncountered ?? result.trickyCorrectCount + trickyMistakes;
@@ -132,7 +138,7 @@ export function evaluateEnding(result: GameResult): EndingInfo {
     return getEndingById("hawkeye");
   }
 
-  // 4. 重要書類の連続誤破棄（シュレッダー惨事）
+  // 5. 重要書類の連続誤破棄（シュレッダー惨事）
   const shreddedImportantCount = result.mistakes.filter(
     (m) => m.answer === "keep" && m.chosen === "trash"
   ).length;
@@ -140,18 +146,12 @@ export function evaluateEnding(result: GameResult): EndingInfo {
     return getEndingById("shredder");
   }
 
-  // 5. 不要チラシの連続誤保管（ファイル大爆発）
+  // 6. 不要チラシの連続誤保管（ファイル大爆発）
   const keptJunkCount = result.mistakes.filter(
     (m) => m.answer === "trash" && m.chosen === "keep"
   ).length;
   if (keptJunkCount >= 3) {
     return getEndingById("explosion");
-  }
-
-  // 6. 完璧な机（Sランク または 15枚以上ノーミス）
-  const { rank } = calculateRank(result.score);
-  if (rank === "S" || (result.mistakeCount === 0 && result.totalSorted >= 15)) {
-    return getEndingById("perfect");
   }
 
   // 7. 通常クリア（A / Bランク） vs 低スコア（雪崩）

@@ -60,10 +60,10 @@ describe("evaluateEnding（マルチエンディング判定）", () => {
     expect(res.id).toBe("minimalist");
   });
 
-  it("公共料金の請求書を誤破棄すると『突然の停電エンド』が最優先で選ばれる", () => {
+  it("Aランク以下で公共料金の請求書を誤破棄すると『突然の停電エンド』になる", () => {
     const res = evaluateEnding(
       createBaseResult({
-        score: 4800,
+        score: 3200,
         mistakes: [
           makeMistake({
             title: "電気料金 払込取扱票",
@@ -74,6 +74,32 @@ describe("evaluateEnding（マルチエンディング判定）", () => {
       })
     );
     expect(res.id).toBe("blackout");
+  });
+
+  it("Sランクまたは15枚以上ノーミスなら『完璧な机エンド』が hawkeye より優先される", () => {
+    const byRank = evaluateEnding(
+      createBaseResult({
+        score: 4600,
+        totalSorted: 20,
+        correctCount: 19,
+        mistakeCount: 1,
+        trickyCorrectCount: 4,
+        trickyEncountered: 4
+      })
+    );
+    expect(byRank.id).toBe("perfect");
+
+    const byNoMiss = evaluateEnding(
+      createBaseResult({
+        score: 2600,
+        totalSorted: 15,
+        correctCount: 15,
+        mistakeCount: 0,
+        trickyCorrectCount: 4,
+        trickyEncountered: 4
+      })
+    );
+    expect(byNoMiss.id).toBe("perfect");
   });
 
   it("ひっかけ3問以上遭遇・全問正解・正確率90%以上で『鷹の目マスターエンド』になる", () => {
@@ -114,22 +140,6 @@ describe("evaluateEnding（マルチエンディング判定）", () => {
       })
     );
     expect(res.id).toBe("explosion");
-  });
-
-  it("Sランクまたは15枚以上ノーミスで『完璧な机エンド』になる", () => {
-    const byRank = evaluateEnding(createBaseResult({ score: 4600, trickyCorrectCount: 1 }));
-    expect(byRank.id).toBe("perfect");
-
-    const byNoMiss = evaluateEnding(
-      createBaseResult({
-        score: 2600,
-        totalSorted: 15,
-        correctCount: 15,
-        mistakeCount: 0,
-        trickyCorrectCount: 1
-      })
-    );
-    expect(byNoMiss.id).toBe("perfect");
   });
 
   it("通常A/Bランクは『ひと休みエンド』、Cランクは『プリントの雪崩エンド』になる", () => {

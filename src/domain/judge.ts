@@ -27,8 +27,8 @@ export const TRICKY_BONUS_POINTS = 50;
 /** subtle ティア見破り時の基本点ボーナス */
 export const SUBTLE_BONUS_POINTS = 100;
 
-/** ミス発生後の入力ロック時間（ミリ秒） */
-export const MISS_INPUT_LOCK_MS = 700;
+/** ミス発生後の入力ロック＆ミスカードホールド時間（ミリ秒） */
+export const MISS_INPUT_LOCK_MS = 480;
 
 /** 通常時の極端な連打を無視する最小入力間隔（ミリ秒） */
 export const MIN_INPUT_INTERVAL_MS = 150;
@@ -40,6 +40,8 @@ export const MAX_SCORE_VALUE = 100000;
 export interface ChoiceEvaluation {
   readonly isCorrect: boolean;
   readonly nextCombo: number;
+  /** FEVER発動用ゲージ（0〜9、10到達で発動し0に戻る・ミスで0リセット） */
+  readonly nextFeverGauge: number;
   readonly isFever: boolean;
   readonly justEnteredFever: boolean;
   readonly multiplier: number;
@@ -79,22 +81,23 @@ export function getTierBonusPoints(item: PrintItem): number {
 
 /**
  * ユーザーの仕分け選択を評価し、次状態・獲得点・ペナルティ・時間回復を計算する
- * @param choice ユーザーが選んだ仕分け先
- * @param item 対象のプリント
- * @param currentCombo 現在のコンボ数
- * @param isCurrentlyFever 現在時間制FEVERゾーン中かどうか
+ * 倍率用のコンボ（ミスで半減）と FEVERゲージ（ミスで0リセット・10到達で発動）を分離し、
+ * わざとミスして即FEVER回復する抜け道を防止する
  */
 export function evaluateChoice(
   choice: SortChoice,
   item: PrintItem,
   currentCombo: number,
-  isCurrentlyFever = false
+  isCurrentlyFever = false,
+  currentFeverGauge: number = currentCombo % FEVER_COMBO_THRESHOLD
 ): ChoiceEvaluation {
   const isCorrect = choice === item.answer;
 
   if (isCorrect) {
     const nextCombo = currentCombo + 1;
-    const justEnteredFever = isFeverTriggerCombo(nextCombo);
+    const incrementedGauge = Math.max(0, currentFeverGauge) + 1;
+    const justEnteredFever = incrementedGauge >= FEVER_COMBO_THRESHOLD;
+    const nextFeverGauge = justEnteredFever ? 0 : incrementedGauge;
     const isFever = isCurrentlyFever || justEnteredFever;
     const multiplier = getComboMultiplier(nextCombo);
     const tierBonus = getTierBonusPoints(item);
@@ -116,6 +119,7 @@ export function evaluateChoice(
     return {
       isCorrect: true,
       nextCombo,
+      nextFeverGauge,
       isFever,
       justEnteredFever,
       multiplier,
@@ -130,6 +134,7 @@ export function evaluateChoice(
   return {
     isCorrect: false,
     nextCombo: Math.floor(currentCombo / 2),
+    nextFeverGauge: 0,
     isFever: false,
     justEnteredFever: false,
     multiplier: 1.0,

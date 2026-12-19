@@ -1,4 +1,5 @@
-import type { GameRank, GameResult } from "../types/game";
+import type { EndingInfo, GameRank, GameResult } from "../types/game";
+import { ENDING_CATALOG } from "./ending";
 import { calculateAccuracy, calculateRank } from "./judge";
 import { determinePlayerTitle, SHARE_APP_URL, SHARE_HASHTAG } from "./share";
 
@@ -82,7 +83,9 @@ function drawWrappedText(
 export function renderResultCardCanvas(
   result: GameResult,
   pickedMistake: string | null,
-  playerName?: string
+  playerName?: string,
+  ending?: EndingInfo,
+  discoveredCount?: number
 ): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = SHARE_CARD_WIDTH;
@@ -167,19 +170,37 @@ export function renderResultCardCanvas(
   ctx.lineTo(cardX + cardW - 42, cardY + 80);
   ctx.stroke();
 
-  // 4. 称号バッジ＆称号名
-  drawRoundedRect(ctx, cardX + 42, cardY + 100, 176, 36, 18);
+  // 4. 称号バッジ＆称号名 ＋ マルチエンディング結末バッジ
+  drawRoundedRect(ctx, cardX + 42, cardY + 98, 176, 36, 18);
   ctx.fillStyle = "#2b241d";
   ctx.fill();
   ctx.fillStyle = "#ffd166";
   ctx.font = `800 18px ${fontBase}`;
   ctx.textAlign = "center";
-  ctx.fillText(badge, cardX + 42 + 88, cardY + 124);
+  ctx.fillText(badge, cardX + 42 + 88, cardY + 122);
   ctx.textAlign = "left";
 
   ctx.fillStyle = "#2b241d";
-  ctx.font = `900 34px ${fontBase}`;
-  ctx.fillText(`「${title}」`, cardX + 232, cardY + 130);
+  ctx.font = `900 30px ${fontBase}`;
+  ctx.fillText(`「${title}」`, cardX + 230, cardY + 127);
+
+  if (ending) {
+    const endingLabel = `${ending.icon} ${ending.name}${
+      typeof discoveredCount === "number"
+        ? ` (${discoveredCount}/${ENDING_CATALOG.length})`
+        : ""
+    }`;
+    ctx.font = `800 19px ${fontBase}`;
+    const pillW = Math.min(430, ctx.measureText(endingLabel).width + 36);
+    const pillX = cardX + cardW - 42 - pillW;
+    drawRoundedRect(ctx, pillX, cardY + 96, pillW, 40, 20);
+    ctx.fillStyle = "#2b241d";
+    ctx.fill();
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(endingLabel, pillX + pillW / 2, cardY + 123);
+    ctx.textAlign = "left";
+  }
 
   // 5. メインスコア＆ランク円
   const heroY = cardY + 158;
@@ -252,7 +273,7 @@ export function renderResultCardCanvas(
   });
   ctx.textAlign = "left";
 
-  // 7. やらかし / ノーミス賞賛ボックス
+  // 7. やらかし / 結末後日談 / 0枚ガイドボックス
   const noteY = statsY + 108;
   const noteH = 74;
   drawRoundedRect(ctx, cardX + 42, noteY, cardW - 84, noteH, 14);
@@ -270,6 +291,34 @@ export function renderResultCardCanvas(
     ctx.fillStyle = "#5c1c16";
     ctx.font = `700 20px ${fontBase}`;
     drawWrappedText(ctx, pickedMistake, cardX + 62, noteY + 57, cardW - 124, 24, 1);
+  } else if (result.totalSorted === 0) {
+    ctx.fillStyle = "#f5f0e6";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#dfd4c3";
+    ctx.stroke();
+
+    ctx.fillStyle = "#5c5248";
+    ctx.font = `900 20px ${fontBase}`;
+    ctx.fillText(
+      "📄 60秒で机のプリント仕分けに挑戦！次は1枚でも多く仕分けよう！",
+      cardX + 62,
+      noteY + 45
+    );
+  } else if (ending) {
+    ctx.fillStyle = "#eef8f3";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#b7dfc9";
+    ctx.stroke();
+
+    ctx.fillStyle = "#1f7a5c";
+    ctx.font = `900 18px ${fontBase}`;
+    ctx.fillText(`✨ ノーミス達成！｜${ending.icon} ${ending.name}`, cardX + 62, noteY + 28);
+
+    ctx.fillStyle = "#18523e";
+    ctx.font = `700 20px ${fontBase}`;
+    drawWrappedText(ctx, ending.aftermath, cardX + 62, noteY + 57, cardW - 124, 24, 1);
   } else {
     ctx.fillStyle = "#eef8f3";
     ctx.fill();
@@ -316,9 +365,17 @@ function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 export async function downloadOrShareResultCard(
   result: GameResult,
   pickedMistake: string | null,
-  playerName?: string
+  playerName?: string,
+  ending?: EndingInfo,
+  discoveredCount?: number
 ): Promise<"shared" | "downloaded" | "cancelled"> {
-  const canvas = renderResultCardCanvas(result, pickedMistake, playerName);
+  const canvas = renderResultCardCanvas(
+    result,
+    pickedMistake,
+    playerName,
+    ending,
+    discoveredCount
+  );
   const blob = await canvasToPngBlob(canvas);
   const fileName = `print-sort-report-${result.score}pt.png`;
 

@@ -149,16 +149,15 @@ export function CoverPrintCard({
         プリント仕分け
         <br />
         大作戦！
-        <span className="ml-0.5 text-sm font-bold text-[#787168]">（仮）</span>
       </h1>
 
-      {/* 1行ルール */}
+      {/* 1行ルール（用語統一＋基準日カレンダーの初見案内） */}
       <p className="mb-4 text-xs font-bold leading-relaxed text-[#5c554d]">
-        <strong className="text-[#c93b2b]">← 不要</strong> ／{" "}
-        <strong className="text-[#1f7a5c]">必要 →</strong> に素早く仕分けろ！
+        <strong className="text-[#c93b2b]">← 捨てる（不要）</strong> ／{" "}
+        <strong className="text-[#1f7a5c]">残す（必要） →</strong> に仕分けろ！
         <br />
         <span className="text-[11px] font-semibold text-[#787168]">
-          期限切れ・支払済・付箋メモの罠に注意
+          📅 左上の日付を基準に、期限切れ・支払済・付箋に注意
         </span>
       </p>
 

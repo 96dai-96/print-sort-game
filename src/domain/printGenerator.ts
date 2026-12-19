@@ -1590,6 +1590,94 @@ const PRINT_TEMPLATES: readonly PrintTemplateEntry[] = [
         missMsg: "確定申告で必須の『医療費控除のお知らせ（原本）』を捨ててしまった！"
       };
     }
+  },
+  {
+    tier: "subtle",
+    answer: "keep",
+    factory: (baseDate, rng) => {
+      const oldDeadline = formatOffsetDate(baseDate, -randInt(2, 6, rng));
+      const extendedDeadline = formatOffsetDate(baseDate, randInt(4, 14, rng));
+      return {
+        answer: "keep",
+        tricky: true,
+        theme: "theme-official",
+        size: "a4",
+        headerMeta: "奨学生各位 / 学生支援課",
+        title: "奨学金 継続願 提出期限延長のお知らせ",
+        metaLines: [
+          `旧締切：${oldDeadline} → 延長後締切：${extendedDeadline}`,
+          "※未提出の場合、次年度の給付・貸与が停止されます"
+        ],
+        bodyLines: [
+          "システム障害に伴い提出期限を延長しました。延長後の締切までに必ずご提出ください。"
+        ],
+        visual: {
+          kind: "qr-notice",
+          checkItems: [
+            `延長後締切（${extendedDeadline}）までにWeb入力`,
+            "控えの受付番号を本紙へメモして保管"
+          ],
+          qrCaption: "学生ポータル"
+        },
+        footer: "〇〇大学 学生支援課 奨学金係",
+        missMsg: "締切が延長されてまだ有効な『奨学金 継続願』を捨ててしまった！"
+      };
+    }
+  },
+  {
+    tier: "subtle",
+    answer: "keep",
+    factory: (baseDate, rng) => {
+      const holdUntil = formatOffsetDate(baseDate, randInt(2, 9, rng));
+      return {
+        answer: "keep",
+        tricky: true,
+        theme: "theme-invoice",
+        size: "slip",
+        headerMeta: "重要通知 / 本人限定受取",
+        title: "更新クレジットカード 保管・受取のご案内",
+        metaLines: [
+          `郵便局保管期限：${holdUntil}まで`,
+          "お問い合わせ番号：4829-1034-8821"
+        ],
+        bodyLines: [
+          "更新カードをお届けしましたがご不在でした。本紙の番号と本人確認書類で再配達をご依頼ください。"
+        ],
+        visual: {
+          kind: "receipt-barcode",
+          codeText: "4829-1034-8821"
+        },
+        footer: "〇〇カード サービスセンター",
+        missMsg: "保管期限前の『更新カード受取案内』を広告と勘違いして捨ててしまった！"
+      };
+    }
+  },
+  {
+    tier: "subtle",
+    answer: "keep",
+    factory: () => ({
+      answer: "keep",
+      tricky: true,
+      theme: "theme-official",
+      size: "a4",
+      headerMeta: "全世帯配布 / 保存版",
+      title: "緊急避難場所 変更のお知らせ（保存版）",
+      metaLines: [
+        "変更後：第二市民体育館（旧：中央小学校は改修工事中）",
+        "※災害時の確認用として玄関等に保管してください"
+      ],
+      bodyLines: [
+        "今年度より当地区の指定避難場所が変更となりました。ご家族で確認のうえ大切に保管してください。"
+      ],
+      visual: {
+        kind: "map-diagram",
+        stationLabel: "中央駅",
+        venueLabel: "第二市民体育館",
+        checklist: ["新避難場所を確認", "家族の連絡先を記入"]
+      },
+      footer: "〇〇市 防災危機管理課",
+      missMsg: "『保存版の緊急避難場所変更案内』をただの地域便りと思って捨ててしまった！"
+    })
   }
 ];
 
@@ -1634,14 +1722,14 @@ function pickTierByWeights(
  * 60秒3フェーズ難易度カーブと 50:50 の必要/不要バランスで次のプリントを1枚生成する
  * @param baseDate 今日の日付（期限計算の基準）
  * @param totalSorted これまでの仕分け枚数（elapsedSec 未指定時のフォールバックに使用）
- * @param previousTitle 直前に出題したタイトル（連続重複回避用）
+ * @param previousTitles 直近に出題したタイトル（単一文字列または履歴配列、連続重複回避用）
  * @param rng 乱数生成器
  * @param elapsedSec プレイ開始からの経過秒数（0〜60秒）
  */
 export function generateNextPrint(
   baseDate: Date,
   totalSorted: number,
-  previousTitle: string | null = null,
+  previousTitles: string | readonly string[] | null = null,
   rng: () => number = Math.random,
   elapsedSec?: number
 ): PrintItem {
@@ -1654,6 +1742,14 @@ export function generateNextPrint(
 
   // 必要・不要を常に50:50バランスで抽選
   const targetAnswer: SortChoice = rng() < 0.5 ? "keep" : "trash";
+
+  const recentSet = new Set<string>(
+    previousTitles === null
+      ? []
+      : typeof previousTitles === "string"
+        ? [previousTitles]
+        : previousTitles
+  );
 
   let pool = PRINT_TEMPLATES.filter(
     (entry) => entry.tier === targetTier && entry.answer === targetAnswer
@@ -1671,12 +1767,26 @@ export function generateNextPrint(
     data: entry.factory(baseDate, rng)
   }));
 
-  if (previousTitle !== null) {
+  if (recentSet.size > 0) {
     const filtered = candidates.filter(
-      (candidate) => candidate.data.title !== previousTitle
+      (candidate) => !recentSet.has(candidate.data.title)
     );
     if (filtered.length > 0) {
       candidates = filtered;
+    } else {
+      // 同一ティア×正解がすべて直近履歴と被る場合、同正解の他ティアからも未出題を探す
+      const fallbackPool = PRINT_TEMPLATES.filter(
+        (entry) => entry.answer === targetAnswer
+      ).map((entry) => ({
+        tier: entry.tier,
+        data: entry.factory(baseDate, rng)
+      }));
+      const fallbackFiltered = fallbackPool.filter(
+        (candidate) => !recentSet.has(candidate.data.title)
+      );
+      if (fallbackFiltered.length > 0) {
+        candidates = fallbackFiltered;
+      }
     }
   }
 

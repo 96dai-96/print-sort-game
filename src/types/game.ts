@@ -184,5 +184,25 @@ export interface ScoreEntry {
   readonly totalSorted: number;
   readonly correctCount: number;
   readonly maxCombo: number;
+  /** 到達したマルチエンディングID（旧レコードは null） */
+  readonly endingId?: EndingId | null;
   readonly createdAt: string;
+}
+
+/** 1人1自己ベスト集計における自分の全体順位サマリー */
+export interface UserRankSummary {
+  readonly rank: number;
+  readonly totalPlayers: number;
+  /** 上位何%か（1〜100の整数） */
+  readonly topPercent: number;
+  /** TOP 10 圏外の場合、10位とのスコア差（圏内なら null） */
+  readonly pointsToTop10: number | null;
+  readonly entry: ScoreEntry;
+}
+
+/** ランキング一覧＋自分の全体順位を含む集計結果 */
+export interface LeaderboardSummary {
+  readonly scores: readonly ScoreEntry[];
+  readonly totalPlayers: number;
+  readonly myRank: UserRankSummary | null;
 }

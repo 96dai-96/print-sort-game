@@ -71,19 +71,6 @@ interface SlashFlash {
   maxLife: number;
 }
 
-const SHRED_PALETTE: Record<PrintTheme, readonly string[]> = {
-  "theme-flyer": ["#f25c4d", "#f5b041", "#fff4d6", "#e74c3c", "#fdebd0"],
-  "theme-invoice": ["#5dade2", "#d6eaf8", "#ffffff", "#85c1e9", "#ebf5fb"],
-  "theme-memo": ["#f7dc6f", "#fcf3cf", "#fffef5", "#f4d03f", "#fef9e7"],
-  "theme-official": ["#ffffff", "#eaecee", "#d5d8dc", "#5d6d7e", "#f8f9f9"],
-  "theme-scrap": ["#e5e0d8", "#d5cfc5", "#f0eee9", "#b8b0a4", "#faf8f5"]
-};
-
-function pickColor(palette: readonly string[]): string {
-  const idx = Math.floor(Math.random() * palette.length);
-  return palette[idx] ?? "#ffffff";
-}
-
 /** 鋭い4方向ダイヤモンドスターを描く */
 function drawCrossStar(
   ctx: CanvasRenderingContext2D,
@@ -166,46 +153,27 @@ export function DeskEffectsCanvas({ effectEvent }: DeskEffectsCanvasProps) {
     const isTrash = effectEvent.side === "trash";
 
     if (isTrash) {
-      // 左奥シュレッダー付近：投入口の微細紙片＋下方向へ落ちる細長い短冊リボン
-      const originX = Math.max(78, Math.min(width * 0.145, 146));
-      const originY = Math.min(height * 0.21, 132);
-      const palette = SHRED_PALETTE[effectEvent.theme];
-
-      // 細長い短冊（左右へ少し広がりながら重力でヒラヒラ落ちる）
-      for (let i = 0; i < 14; i += 1) {
-        shredsRef.current.push({
-          x: originX + (Math.random() - 0.5) * 76,
-          y: originY + (Math.random() - 0.5) * 10,
-          vx: (Math.random() - 0.5) * 95,
-          vy: 40 + Math.random() * 115,
-          width: 2.6 + Math.random() * 1.8,
-          length: 16 + Math.random() * 12,
-          angle: (Math.random() - 0.5) * 0.6,
-          spin: (Math.random() - 0.5) * 5.5,
-          flutterPhase: Math.random() * Math.PI * 2,
-          flutterSpeed: 8 + Math.random() * 6,
-          color: pickColor(palette),
+      // 左（不要）：細断くずの落下・堆積はシュレッダー窓内の ShredderBinCanvas 内で完結させ、
+      // 本体外へ紙片がはみ出さないようにする（ここでは投入口への吸い込み風切り線のみ控えめに描画）
+      const targetX = Math.max(82, Math.min(width * 0.14, 144));
+      const targetY = Math.min(height * 0.16, 98);
+      for (let i = 0; i < 2; i += 1) {
+        const startX = width * 0.44 + (Math.random() - 0.5) * 28;
+        const startY = height * 0.46 + (Math.random() - 0.5) * 34;
+        const dx = targetX - startX;
+        const dy = targetY - startY;
+        const dist = Math.hypot(dx, dy) || 1;
+        const speed = 820 + Math.random() * 140;
+        windsRef.current.push({
+          x: startX,
+          y: startY,
+          vx: (dx / dist) * speed,
+          vy: (dy / dist) * speed,
+          length: 38 + Math.random() * 20,
+          thickness: 1.4,
+          color: "rgba(255,255,255,0.65)",
           life: 0,
-          maxLife: 0.62 + Math.random() * 0.34
-        });
-      }
-
-      // 投入口から一瞬だけ跳ねる極小の紙粉（6片）
-      for (let i = 0; i < 6; i += 1) {
-        shredsRef.current.push({
-          x: originX + (Math.random() - 0.5) * 64,
-          y: originY - 8,
-          vx: (Math.random() - 0.5) * 120,
-          vy: -(35 + Math.random() * 65),
-          width: 2.2,
-          length: 5 + Math.random() * 4,
-          angle: Math.random() * Math.PI,
-          spin: (Math.random() - 0.5) * 10,
-          flutterPhase: Math.random() * Math.PI * 2,
-          flutterSpeed: 10,
-          color: pickColor(palette),
-          life: 0,
-          maxLife: 0.36 + Math.random() * 0.16
+          maxLife: 0.16
         });
       }
     } else {

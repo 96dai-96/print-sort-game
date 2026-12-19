@@ -1,3 +1,4 @@
+import { motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ENDING_CATALOG, evaluateEnding } from "../domain/ending";
 import { calculateAccuracy, calculateRank } from "../domain/judge";
@@ -7,8 +8,18 @@ import {
   incrementPlayCount,
   recordDiscoveredEnding
 } from "../services/progressService";
-import { loadSavedNickname, submitScore } from "../services/scoreService";
-import type { EndingId, EndingInfo, GameResult, ScoreEntry } from "../types/game";
+import {
+  loadOnlineBestScore,
+  loadSavedNickname,
+  submitScore
+} from "../services/scoreService";
+import type {
+  EndingId,
+  EndingInfo,
+  GameResult,
+  ScoreEntry,
+  UserRankSummary
+} from "../types/game";
 import { EndingBackdrop } from "./EndingBackdrop";
 import { EndingCollectionModal } from "./EndingCollectionModal";
 import { EndingOverlay } from "./EndingOverlay";
@@ -16,8 +27,11 @@ import { Leaderboard } from "./Leaderboard";
 
 interface ResultScreenProps {
   readonly result: GameResult;
+  readonly localHighscore: number;
   readonly isNewLocalRecord: boolean;
   readonly scores: readonly ScoreEntry[];
+  readonly totalPlayers: number;
+  readonly myRank: UserRankSummary | null;
   readonly scoresLoading: boolean;
   readonly scoresError: string | null;
   readonly currentUserId: string | null;
@@ -36,8 +50,11 @@ const RANK_CIRCLE_STYLE = {
 /** リザルト画面（片付け報告書カード＋SNS共有＋種明かし＋オンラインランキング登録） */
 export function ResultScreen({
   result,
+  localHighscore,
   isNewLocalRecord,
   scores,
+  totalPlayers,
+  myRank,
   scoresLoading,
   scoresError,
   currentUserId,
@@ -134,6 +151,17 @@ export function ResultScreen({
   const [savingImage, setSavingImage] = useState(false);
   const [imageStatusMsg, setImageStatusMsg] = useState<string | null>(null);
 
+  // オンライン登録済みの自己ベスト（未登録時は null）
+  const [cachedOnlineBest] = useState<number | null>(() => loadOnlineBestScore());
+  const registeredBestScore =
+    myRank?.entry.score !== undefined ? myRank.entry.score : cachedOnlineBest;
+  // 初回（未登録）または登録済み自己ベスト更新時のみ登録フォームを表示する
+  const isFirstOnlineRegistration = registeredBestScore === null;
+  const isNewOnlineRecord =
+    registeredBestScore !== null && result.score > registeredBestScore;
+  const shouldShowSubmitForm =
+    result.score > 0 && (isFirstOnlineRegistration || isNewOnlineRecord);
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (submitting || submittedEntry) return;
@@ -141,7 +169,7 @@ export function ResultScreen({
     setSubmitting(true);
     setSubmitError(null);
 
-    const res = await submitScore(nickname, result);
+    const res = await submitScore(nickname, result, ending.id);
     setSubmitting(false);
 
     if (!res.ok || !res.entry) {
@@ -164,7 +192,9 @@ export function ResultScreen({
       const outcome = await downloadOrShareResultCard(
         result,
         pickedMistake,
-        displayName
+        displayName,
+        ending,
+        endingProgress.discovered.length
       );
       if (outcome === "shared") {
         setImageStatusMsg("報告書カードを共有しました！");
@@ -209,7 +239,12 @@ export function ResultScreen({
         />
       )}
 
-      <div className="paper-shadow relative z-10 my-auto w-full max-w-lg rounded-2xl border-2 border-[#e6dccd] bg-[#fffdf9]/95 p-4 backdrop-blur-xs sm:p-5">
+      <motion.div
+        initial={{ opacity: 0, y: 18, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: "spring", stiffness: 320, damping: 24 }}
+        className="paper-shadow relative z-10 my-auto w-full max-w-lg rounded-2xl border-2 border-[#e6dccd] bg-[#fffdf9]/95 p-4 backdrop-blur-xs sm:p-5"
+      >
         {/* =======================================================
             D-1: 1枚完結「片付け報告書」カード
             ======================================================= */}
@@ -275,16 +310,21 @@ export function ResultScreen({
 
             {/* ランク＆スコア */}
             <div className="mb-3 flex items-center gap-3.5 rounded-xl bg-[#f7f3ec] p-3">
-              <div
-                className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-full transition-transform duration-300 ${RANK_CIRCLE_STYLE[rank]} ${
-                  rankStamped ? "scale-100" : "scale-75 opacity-80"
-                }`}
+              <motion.div
+                initial={{ scale: 0.65, rotate: -10 }}
+                animate={
+                  rankStamped
+                    ? { scale: 1, rotate: 0 }
+                    : { scale: 0.78, rotate: -6 }
+                }
+                transition={{ type: "spring", stiffness: 420, damping: 16 }}
+                className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-full ${RANK_CIRCLE_STYLE[rank]}`}
               >
                 <span className="text-[9px] font-extrabold tracking-widest">
                   RANK
                 </span>
                 <span className="text-3xl font-black leading-none">{rank}</span>
-              </div>
+              </motion.div>
               <div className="min-w-0 flex-1">
                 <div className="mb-1 text-xs font-extrabold text-[#3c342c] sm:text-sm">
                   {comment}
@@ -297,6 +337,20 @@ export function ResultScreen({
                   {isNewLocalRecord && (
                     <span className="rounded-full bg-[#e67e22] px-2 py-0.5 text-[10px] font-black text-white">
                       NEW RECORD!
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-extrabold text-[#6b655e]">
+                  <span>
+                    🏆 自己ベスト：
+                    <strong className="tabular-nums text-[#2b241d]">
+                      {Math.max(localHighscore, result.score).toLocaleString()}
+                    </strong>
+                    pt
+                  </span>
+                  {myRank && (
+                    <span className="rounded-full bg-[#e6f4ee] px-2 py-0.5 text-[10px] font-black text-[#1f7a5c]">
+                      全体 {myRank.rank}位 / {myRank.totalPlayers}人（上位{myRank.topPercent}%）
                     </span>
                   )}
                 </div>
@@ -363,28 +417,43 @@ export function ResultScreen({
         </div>
 
         {/* =======================================================
-            D-2 & D-3: SNS共有（X 1タップポスト）＆ Canvas PNG保存
+            ファーストビュー完結：即リトライ ＋ SNS共有（X / PNG保存）
             ======================================================= */}
-        <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="mb-2.5 flex gap-2">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="flex-1 cursor-pointer rounded-xl bg-gradient-to-b from-[#2d8f6d] to-[#1f7a5c] px-4 py-3 text-sm font-black text-white shadow-[0_4px_0_#14533e] transition hover:brightness-105 active:translate-y-0.5 sm:text-base"
+          >
+            🔄 もう1回片付ける（{playCount + 1}回目の大掃除へ）
+          </button>
+          <button
+            type="button"
+            onClick={onBackTitle}
+            className="shrink-0 cursor-pointer rounded-xl border-2 border-[#d5cab8] bg-white px-3.5 py-3 text-xs font-extrabold text-[#2c2a29] hover:bg-[#f8f4ed]"
+          >
+            表紙へ
+          </button>
+        </div>
+
+        <div className="mb-3 grid grid-cols-2 gap-2">
           <a
             href={twitterIntentUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#14171a] px-3.5 py-2.5 text-xs font-black text-white shadow-sm transition hover:bg-[#2b3036] active:scale-[0.99] sm:text-sm"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#14171a] px-3 py-2.5 text-xs font-black text-white shadow-sm transition hover:bg-[#2b3036] active:scale-[0.99] sm:text-sm"
           >
             <span aria-hidden="true">𝕏</span>
-            <span>結果をポストする</span>
+            <span>結果をポスト</span>
           </a>
           <button
             type="button"
             onClick={() => void handleSaveCardImage()}
             disabled={savingImage}
-            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-[#d8cbb8] bg-[#faf5ec] px-3.5 py-2.5 text-xs font-black text-[#2b241d] shadow-xs transition hover:bg-[#f2e9da] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-[#d8cbb8] bg-[#faf5ec] px-3 py-2.5 text-xs font-black text-[#2b241d] shadow-xs transition hover:bg-[#f2e9da] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
           >
             <span aria-hidden="true">🖼️</span>
-            <span>
-              {savingImage ? "画像生成中..." : "報告書カードを画像保存"}
-            </span>
+            <span>{savingImage ? "生成中..." : "画像を保存"}</span>
           </button>
         </div>
         {imageStatusMsg && (
@@ -436,20 +505,32 @@ export function ResultScreen({
         )}
 
         {/* =======================================================
-            D-5: オンラインランキング登録フォーム（空欄自動ニックネーム対応）
+            オンラインランキング登録エリア（初回＆自己ベスト更新時のみフォーム表示）
             ======================================================= */}
         <div className="mb-3 rounded-2xl border border-[#dce8e2] bg-[#f2faf6] p-3">
           {submittedEntry ? (
-            <div className="text-center text-xs font-extrabold text-[#1f7a5c]">
-              ✅ 「{submittedEntry.playerName}」でランキングに登録しました！
+            <div className="text-center">
+              <div className="text-xs font-extrabold text-[#1f7a5c]">
+                ✅ 「{submittedEntry.playerName}」でランキングに登録しました！
+              </div>
+              {myRank && (
+                <div className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-0.5 text-[11px] font-black text-[#18523e] shadow-2xs">
+                  <span>
+                    🏆 現在 {myRank.rank}位 / {myRank.totalPlayers}人中
+                  </span>
+                  <span className="text-[#1f7a5c]">（上位{myRank.topPercent}%）</span>
+                </div>
+              )}
             </div>
-          ) : (
+          ) : shouldShowSubmitForm ? (
             <form onSubmit={handleSubmit} className="flex flex-col gap-2">
               <label
                 htmlFor="player-name-input"
                 className="text-xs font-extrabold text-[#1f7a5c]"
               >
-                🏆 ランキングにスコアを登録する（空欄でも自動命名で登録OK）
+                {isNewOnlineRecord
+                  ? "🎉 自己ベスト更新！オンラインランキングを更新しよう"
+                  : "🏆 初回スコアをオンラインランキングに登録する（空欄でもOK）"}
               </label>
               <div className="flex gap-2">
                 <input
@@ -475,38 +556,35 @@ export function ResultScreen({
                 </p>
               )}
             </form>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#2d5a47]">
+              <span>
+                {registeredBestScore !== null
+                  ? `🏆 登録済みベスト：${registeredBestScore.toLocaleString()}pt`
+                  : "📄 スコアを獲得するとランキングに登録できます"}
+              </span>
+              {registeredBestScore !== null && result.score <= registeredBestScore && (
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-black text-[#1f7a5c]">
+                  あと {(registeredBestScore - result.score + 1).toLocaleString()}pt で記録更新！
+                </span>
+              )}
+            </div>
           )}
         </div>
 
         {/* ランキング一覧 */}
-        <div className="mb-4">
+        <div>
           <Leaderboard
             scores={scores}
+            totalPlayers={totalPlayers}
+            myRank={myRank}
             loading={scoresLoading}
             error={scoresError}
             currentUserId={submittedEntry?.userId ?? currentUserId}
             highlightScoreId={submittedEntry?.id ?? null}
           />
         </div>
-
-        {/* アクションボタン */}
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <button
-            type="button"
-            onClick={onRetry}
-            className="flex-1 cursor-pointer rounded-xl bg-gradient-to-b from-[#2d8f6d] to-[#1f7a5c] px-4 py-3 text-base font-extrabold text-white shadow-[0_4px_0_#14533e] active:translate-y-0.5"
-          >
-            🔄 もう1回片付ける（{playCount + 1}回目の大掃除へ）
-          </button>
-          <button
-            type="button"
-            onClick={onBackTitle}
-            className="cursor-pointer rounded-xl border-2 border-[#d5cab8] bg-white px-4 py-3 text-sm font-bold text-[#2c2a29] hover:bg-[#f8f4ed]"
-          >
-            タイトルへ
-          </button>
-        </div>
-      </div>
+      </motion.div>
     </section>
   );
 }

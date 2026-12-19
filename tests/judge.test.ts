@@ -248,14 +248,55 @@ describe("printGenerator ドメインロジック", () => {
     const subtleKeepCount = all.filter(
       (item) => item.tier === "subtle" && item.answer === "keep"
     ).length;
-    expect(subtleKeepCount).toBeGreaterThanOrEqual(2);
+    expect(subtleKeepCount).toBeGreaterThanOrEqual(5);
 
     for (const item of all) {
       expect(validSizes).toContain(item.size);
-      expect(item.bodyLines.length).toBeGreaterThanOrEqual(2);
+      expect(item.bodyLines.length).toBeGreaterThanOrEqual(1);
       expect(item.visual).toBeDefined();
       expect(item.tier).toBeDefined();
     }
+  });
+
+  it("19コンボ目でミスしてもFEVERゲージは0にリセットされ、次の1正解で即FEVER回復しない", () => {
+    const sampleKeep: PrintItem = {
+      id: "exploit-check",
+      answer: "keep",
+      tricky: false,
+      tier: "basic",
+      theme: "theme-official",
+      size: "a4",
+      headerMeta: null,
+      title: "テスト書類",
+      metaLines: [],
+      bodyLines: ["本文"],
+      footer: "発行元",
+      missMsg: "ミス"
+    };
+
+    // 19コンボ・FEVERゲージ9の状態でわざとミス
+    const missEval = evaluateChoice("trash", sampleKeep, 19, false, 9);
+    expect(missEval.nextCombo).toBe(9);
+    expect(missEval.nextFeverGauge).toBe(0);
+
+    // 次の1枚を正解してコンボ10になっても、FEVERゲージは1のため即FEVER発動しない
+    const nextEval = evaluateChoice(
+      "keep",
+      sampleKeep,
+      missEval.nextCombo,
+      false,
+      missEval.nextFeverGauge
+    );
+    expect(nextEval.nextCombo).toBe(10);
+    expect(nextEval.nextFeverGauge).toBe(1);
+    expect(nextEval.justEnteredFever).toBe(false);
+    expect(nextEval.timeBonusSec).toBe(0);
+  });
+
+  it("履歴配列を渡すと直近の複数タイトルを回避して出題する", () => {
+    const first = generateNextPrint(fixedDate, 0, null, () => 0.1, 0);
+    const second = generateNextPrint(fixedDate, 1, [first.title], () => 0.1, 0);
+    expect(second.title).not.toBe(first.title);
   });
 
   it("同じタイトルでも必要と不要が切り替わる対比パターンが存在する", () => {

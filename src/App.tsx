@@ -5,11 +5,11 @@ import { ResultScreen } from "./components/ResultScreen";
 import { soundEngine } from "./domain/sound";
 import {
   ensureAnonymousSession,
-  fetchTopScores,
+  fetchLeaderboardSummary,
   loadLocalHighscore,
   saveLocalHighscore
 } from "./services/scoreService";
-import type { GameResult, ScoreEntry } from "./types/game";
+import type { GameResult, ScoreEntry, UserRankSummary } from "./types/game";
 
 /** アプリケーションのルートコンポーネント（起動直後から机のゲーム画面を表示） */
 export function App() {
@@ -24,20 +24,25 @@ export function App() {
   const [lastResult, setLastResult] = useState<GameResult | null>(null);
   const [isNewLocalRecord, setIsNewLocalRecord] = useState(false);
 
-  // Supabase 匿名ユーザーIDとオンラインランキング状態
+  // Supabase 匿名ユーザーIDとオンラインランキング状態（1人1自己ベスト＋全体順位）
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [scores, setScores] = useState<ScoreEntry[]>([]);
+  const [scores, setScores] = useState<readonly ScoreEntry[]>([]);
+  const [totalPlayers, setTotalPlayers] = useState(0);
+  const [myRank, setMyRank] = useState<UserRankSummary | null>(null);
   const [scoresLoading, setScoresLoading] = useState(true);
   const [scoresError, setScoresError] = useState<string | null>(null);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
 
-  const refreshScores = useCallback(async () => {
+  const refreshScores = useCallback(async (uidOverride?: string | null) => {
     setScoresLoading(true);
-    const res = await fetchTopScores(10);
+    const uid = uidOverride !== undefined ? uidOverride : currentUserId;
+    const res = await fetchLeaderboardSummary(10, uid);
     setScores(res.scores);
+    setTotalPlayers(res.totalPlayers);
+    setMyRank(res.myRank);
     setScoresError(res.error ?? null);
     setScoresLoading(false);
-  }, []);
+  }, [currentUserId]);
 
   // 起動時に裏側で匿名認証セッションを確保し、ランキングを読み込む
   useEffect(() => {
@@ -46,9 +51,11 @@ export function App() {
       if (auth.userId) {
         setCurrentUserId(auth.userId);
       }
-      await refreshScores();
+      await refreshScores(auth.userId);
     })();
-  }, [refreshScores]);
+    // 初回マウント時のみ実行
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleToggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
@@ -93,7 +100,7 @@ export function App() {
   const handleScoreSubmitted = useCallback(
     (entry: ScoreEntry) => {
       setCurrentUserId(entry.userId);
-      void refreshScores();
+      void refreshScores(entry.userId);
     },
     [refreshScores]
   );
@@ -118,8 +125,11 @@ export function App() {
       {screen === "result" && lastResult && (
         <ResultScreen
           result={lastResult}
+          localHighscore={localHighscore}
           isNewLocalRecord={isNewLocalRecord}
           scores={scores}
+          totalPlayers={totalPlayers}
+          myRank={myRank}
           scoresLoading={scoresLoading}
           scoresError={scoresError}
           currentUserId={currentUserId}
@@ -133,6 +143,8 @@ export function App() {
         open={leaderboardOpen}
         localHighscore={localHighscore}
         scores={scores}
+        totalPlayers={totalPlayers}
+        myRank={myRank}
         loading={scoresLoading}
         error={scoresError}
         currentUserId={currentUserId}

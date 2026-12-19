@@ -1,10 +1,12 @@
-import type { ScoreEntry } from "../types/game";
+import type { ScoreEntry, UserRankSummary } from "../types/game";
 import { Leaderboard } from "./Leaderboard";
 
 interface LeaderboardModalProps {
   readonly open: boolean;
   readonly localHighscore: number;
   readonly scores: readonly ScoreEntry[];
+  readonly totalPlayers: number;
+  readonly myRank: UserRankSummary | null;
   readonly loading: boolean;
   readonly error: string | null;
   readonly currentUserId: string | null;
@@ -16,6 +18,8 @@ export function LeaderboardModal({
   open,
   localHighscore,
   scores,
+  totalPlayers,
+  myRank,
   loading,
   error,
   currentUserId,
@@ -55,6 +59,8 @@ export function LeaderboardModal({
 
         <Leaderboard
           scores={scores}
+          totalPlayers={totalPlayers}
+          myRank={myRank}
           loading={loading}
           error={error}
           currentUserId={currentUserId}

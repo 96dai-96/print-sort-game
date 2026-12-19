@@ -12,16 +12,15 @@ interface PrintCardProps {
 }
 
 /**
- * 紙種別ごとのリアルなサイズ定義
- * 固定高さ(h-)ではなく min-h- + h-auto を使うことで、文量が多いカードでも文字見切れを防ぐ
+ * 紙種別ごとのリアルなサイズ定義（スマホ縦画面でも見切れ・HUD重複しないコンパクト設計）
  */
 const PAPER_SIZE_CLASS: Record<PaperSize, string> = {
-  a4: "w-[295px] sm:w-[320px] min-h-[340px] rounded-[4px] px-5 py-3.5",
-  flyer: "w-[315px] sm:w-[350px] min-h-[310px] rounded-[3px] px-4 py-3.5",
-  slip: "w-[315px] sm:w-[355px] min-h-[250px] rounded-[4px] px-4 py-3",
+  a4: "w-[290px] sm:w-[320px] min-h-[250px] max-h-[min(420px,54dvh)] rounded-[4px] px-3.5 py-2.5",
+  flyer: "w-[305px] sm:w-[345px] min-h-[240px] max-h-[min(410px,53dvh)] rounded-[3px] px-3.5 py-2.5",
+  slip: "w-[305px] sm:w-[350px] min-h-[205px] max-h-[min(390px,52dvh)] rounded-[4px] px-3.5 py-2",
   receipt:
-    "w-[232px] sm:w-[252px] min-h-[330px] rounded-[2px] px-3.5 py-3.5 font-mono",
-  memo: "w-[265px] sm:w-[290px] min-h-[245px] rounded-[3px] px-4 py-3"
+    "w-[228px] sm:w-[250px] min-h-[255px] max-h-[min(410px,53dvh)] rounded-[2px] px-3 py-2.5 font-mono",
+  memo: "w-[260px] sm:w-[285px] min-h-[205px] max-h-[min(380px,52dvh)] rounded-[3px] px-3.5 py-2"
 };
 
 /** ドラッグ／スワイプ操作に対応した実物風プリントカードコンポーネント */
@@ -94,20 +93,20 @@ export function PrintCard({
           ? "none"
           : "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)"
       }}
-      className={`paper-shadow ${item.theme} ${PAPER_SIZE_CLASS[item.size]} relative flex h-auto max-h-[90%] max-w-[94vw] cursor-grab touch-none flex-col border border-[#d5ccbe] active:cursor-grabbing`}
+      className={`paper-shadow ${item.theme} ${PAPER_SIZE_CLASS[item.size]} relative flex h-auto max-w-[94vw] cursor-grab touch-none flex-col overflow-y-auto border border-[#d5ccbe] active:cursor-grabbing`}
     >
-      {/* ドラッグ時プレビュースタンプ（操作中のみ出現） */}
+      {/* ドラッグ時プレビュースタンプ（用語統一：捨てる／残す） */}
       <div
         style={{ opacity: trashOpacity }}
-        className="pointer-events-none absolute right-3 top-4 z-20 rotate-12 rounded-lg border-4 border-[#d94336] bg-white/90 px-2.5 py-0.5 text-lg font-black tracking-wider text-[#d94336]"
+        className="pointer-events-none absolute right-3 top-3 z-20 rotate-12 rounded-lg border-4 border-[#d94336] bg-white/92 px-2.5 py-0.5 text-base font-black tracking-wider text-[#d94336]"
       >
         捨てる！
       </div>
       <div
         style={{ opacity: keepOpacity }}
-        className="pointer-events-none absolute left-3 top-4 z-20 -rotate-12 rounded-lg border-4 border-[#1f7a5c] bg-white/90 px-2.5 py-0.5 text-lg font-black tracking-wider text-[#1f7a5c]"
+        className="pointer-events-none absolute left-3 top-3 z-20 -rotate-12 rounded-lg border-4 border-[#1f7a5c] bg-white/92 px-2.5 py-0.5 text-base font-black tracking-wider text-[#1f7a5c]"
       >
-        保管！
+        残す！
       </div>
 
       {/* 印刷ミスを示す手書き風の大きなバツ線と赤ペンメモ書き */}
@@ -180,6 +179,11 @@ export function PrintCard({
           {item.title}
         </h3>
 
+        {/* チラシ系はタイトル直下に写真＋POPを配置して本物のチラシレイアウトにする */}
+        {item.visual?.kind === "coupon-box" && (
+          <PrintVisual visual={item.visual} />
+        )}
+
         {/* 書類内の要項・明細行 */}
         {item.metaLines.length > 0 && (
           <div
@@ -197,36 +201,40 @@ export function PrintCard({
           </div>
         )}
 
-        {/* 本文段落（複数行） */}
-        <div
-          className={`flex flex-col gap-1 text-[#3c3834] ${
-            isReceipt
-              ? "text-[10.5px] leading-[1.4]"
-              : "text-[11px] leading-[1.45]"
-          }`}
-        >
-          {item.bodyLines.map((paragraph, idx) => (
-            <p key={idx} className="break-words whitespace-pre-line">
-              {paragraph}
-            </p>
-          ))}
-        </div>
+        {/* ひっかけ用の黄色い付箋メモ（絶対に見切れないようタイトル＆要項の直下に配置） */}
+        {item.stickyNote && (
+          <div className="sticky-note mb-1.5 w-full shrink-0 whitespace-pre-line px-2.5 py-1.5 text-[11px] font-extrabold leading-snug">
+            <span className="mr-1 text-[9.5px] text-[#8a6d00]">📌 付箋メモ：</span>
+            {item.stickyNote}
+          </div>
+        )}
 
-        {/* 図・表・記入欄・バーコード等の実物パーツ */}
-        {item.visual && <PrintVisual visual={item.visual} />}
+        {/* 本文段落（60秒仕分けのテンポを損なわないよう要点1段落＋最大2行に圧縮） */}
+        {item.bodyLines.length > 0 && (
+          <div
+            className={`flex flex-col gap-0.5 text-[#3c3834] ${
+              isReceipt
+                ? "text-[10.5px] leading-[1.35]"
+                : "text-[10.5px] leading-[1.4]"
+            }`}
+          >
+            {item.bodyLines.slice(0, 1).map((paragraph, idx) => (
+              <p key={idx} className="line-clamp-2 break-words whitespace-pre-line">
+                {paragraph}
+              </p>
+            ))}
+          </div>
+        )}
+
+        {/* 図・表・記入欄・バーコード等の実物パーツ（チラシ以外） */}
+        {item.visual && item.visual.kind !== "coupon-box" && (
+          <PrintVisual visual={item.visual} />
+        )}
       </div>
-
-      {/* ひっかけ用の黄色い付箋メモ（本文の下に配置し絶対に重ならないようにする） */}
-      {item.stickyNote && (
-        <div className="sticky-note mt-2.5 w-52 max-w-full self-end whitespace-pre-line p-2 text-[11px] font-extrabold leading-snug">
-          <div className="mb-0.5 text-[9.5px] text-[#8a6d00]">📌 付箋メモ</div>
-          {item.stickyNote}
-        </div>
-      )}
 
       {/* 差出人・発行元フッター */}
       <div
-        className={`mt-2 pt-1.5 text-[10px] text-[#787168] ${
+        className={`mt-1.5 shrink-0 pt-1 text-[9.5px] text-[#787168] ${
           isReceipt
             ? "border-t border-dashed border-[#9e978e] text-center"
             : "border-t border-[#ece6dc] text-right"

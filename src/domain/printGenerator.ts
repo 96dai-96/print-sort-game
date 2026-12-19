@@ -1,4 +1,32 @@
-import type { PrintItem, SortChoice } from "../types/game";
+import type { DifficultyTier, PrintItem, SortChoice } from "../types/game";
+
+export type { DifficultyTier };
+
+/** 60秒プレイ中の難易度フェーズ（1: 序盤 / 2: 中盤 / 3: 終盤ラストスパート） */
+export type DifficultyPhase = 1 | 2 | 3;
+
+/** 経過秒数から現在の難易度フェーズを返す（0〜20秒 / 20〜45秒 / 45〜60秒） */
+export function getDifficultyPhase(elapsedSec: number): DifficultyPhase {
+  if (elapsedSec >= 45) return 3;
+  if (elapsedSec >= 20) return 2;
+  return 1;
+}
+
+/** 経過秒数に応じた各ティアの出現確率ウェイトを返す */
+export function getTierWeights(elapsedSec: number): {
+  readonly basic: number;
+  readonly tricky: number;
+  readonly subtle: number;
+} {
+  const phase = getDifficultyPhase(elapsedSec);
+  if (phase === 1) {
+    return { basic: 0.8, tricky: 0.2, subtle: 0 };
+  }
+  if (phase === 2) {
+    return { basic: 0.4, tricky: 0.45, subtle: 0.15 };
+  }
+  return { basic: 0.15, tricky: 0.5, subtle: 0.35 };
+}
 
 /** 基準日から指定日数ずらした日付文字列を返す */
 export function formatOffsetDate(
@@ -43,9 +71,6 @@ function pickOne<T>(list: readonly T[], rng: () => number): T {
   }
   return picked;
 }
-
-/** 難易度ティア（序盤・中盤・終盤のカーブ制御用） */
-export type DifficultyTier = "basic" | "tricky" | "subtle";
 
 interface PrintTemplateEntry {
   readonly tier: DifficultyTier;
@@ -1420,6 +1445,239 @@ const PRINT_TEMPLATES: readonly PrintTemplateEntry[] = [
       footer: "スイドウ救急24時",
       missMsg: "ただの『水道修理のポスティング広告』を律儀にファイリングしてしまった…"
     })
+  },
+
+  // =========================================================
+  // 18. 読み飛ばしメタ対策：チラシ風（theme-flyer）だが「必要（keep）」のプリント2種
+  // =========================================================
+  {
+    tier: "tricky",
+    answer: "keep",
+    factory: (baseDate, rng) => {
+      const validUntil = formatOffsetDate(baseDate, randInt(5, 18, rng));
+      return {
+        answer: "keep",
+        tricky: true,
+        theme: "theme-flyer",
+        size: "flyer",
+        headerMeta: "〇〇市 地域経済活性化事業",
+        title: "地域応援 1,000円商品券付きチラシ（本券持参必須）",
+        metaLines: [
+          `利用有効期限：${validUntil}まで`,
+          "対象店舗：市内加盟スーパー・ドラッグストア全120店"
+        ],
+        bodyLines: [
+          "物価高騰対策として全世帯に配布している地域応援商品券です。切り取らず本チラシのままレジでご提示ください。",
+          "※紛失時の再発行はできません。お会計2,000円以上で1,000円割引としてご利用いただけます。"
+        ],
+        visual: {
+          kind: "coupon-box",
+          badge: "¥1,000金券",
+          headline: "お買物券 ¥1,000分（本券有効）",
+          subline: `有効期限：${validUntil}まで / 加盟店共通・再発行不可`,
+          illustration: "mart"
+        },
+        footer: "〇〇市 商工会議所",
+        missMsg: "チラシ風だった『1,000円商品券（期限内）』をうっかり捨ててしまった！"
+      };
+    }
+  },
+  {
+    tier: "tricky",
+    answer: "keep",
+    factory: (baseDate) => {
+      const year = baseDate.getFullYear();
+      return {
+        answer: "keep",
+        tricky: true,
+        theme: "theme-flyer",
+        size: "flyer",
+        headerMeta: `${year}年度 保存版`,
+        title: "〇〇地区 家庭ゴミ収集カレンダー（保存版）",
+        metaLines: [
+          `適用期間：${year}年4月〜${year + 1}年3月`,
+          "※冷蔵庫など見やすい場所に貼って1年間保管してください"
+        ],
+        bodyLines: [
+          "今年度の燃えるゴミ・資源ゴミの収集曜日および分別ルール一覧です。",
+          "年末年始の特別収集日程も記載しているため、年度末まで大切に保管してください。"
+        ],
+        visual: {
+          kind: "table",
+          headers: ["ゴミ区分", "収集曜日", "出し方"],
+          rows: [
+            ["燃えるゴミ", "毎週 月・木", "朝8:30まで指定袋"],
+            ["プラ・缶・びん", "毎週 水曜", "中をすすいで分別"],
+            ["古紙・段ボール", "第2・第4 金曜", "ひもで十字に結束"]
+          ],
+          sealText: "保存版"
+        },
+        footer: "〇〇市 環境クリーン課",
+        missMsg: "カラーチラシ風の『ゴミ収集カレンダー保存版』を捨ててしまった！"
+      };
+    }
+  },
+
+  // =========================================================
+  // 19. 読み飛ばしメタ対策：subtle ティアで「必要（keep）」のプリント2種
+  // =========================================================
+  {
+    tier: "subtle",
+    answer: "keep",
+    factory: (baseDate, rng) => {
+      const deadline = formatOffsetDate(baseDate, randInt(7, 21, rng));
+      return {
+        answer: "keep",
+        tricky: true,
+        theme: "theme-official",
+        size: "a4",
+        headerMeta: "予約番号 RE-4092 / 親展",
+        title: "健康診断 再検査のご案内（要精密検査）",
+        metaLines: [
+          `受診推奨期限：${deadline}まで`,
+          "対象項目：血液検査（肝機能・血糖値）再測定"
+        ],
+        bodyLines: [
+          "先日の定期健康診断の結果、一部項目で要再検査の所見が認められました。指定医療機関にて二次検査をご受診ください。",
+          "※本通知書と予約番号は再検査時の紹介状代わりとして窓口提出が必須です（保険診療適用）。"
+        ],
+        visual: {
+          kind: "table",
+          headers: ["検査項目", "判定", "必要手続き"],
+          rows: [
+            ["空腹時血糖", "D2（要再検）", "外来予約・本票持参"],
+            ["LDLコレステロール", "C（経過観察）", "結果票と併せて確認"],
+            ["予約受付番号", "RE-4092", `${deadline}までに受診`]
+          ],
+          sealText: "重要"
+        },
+        footer: "〇〇健診センター 保健指導室",
+        missMsg: "紹介状代わりになる『健康診断の再検査案内』をうっかり捨ててしまった！"
+      };
+    }
+  },
+  {
+    tier: "subtle",
+    answer: "keep",
+    factory: (baseDate) => {
+      const targetYear = baseDate.getFullYear();
+      return {
+        answer: "keep",
+        tricky: true,
+        theme: "theme-invoice",
+        size: "a4",
+        headerMeta: "通知番号 MED-2026-881 / 原本",
+        title: "確定申告 医療費控除のお知らせ（原本保管必須）",
+        metaLines: [
+          `対象期間：${targetYear}年1月〜12月 診療分`,
+          "※確定申告時の添付・5年間保管が法令で義務付けられています"
+        ],
+        bodyLines: [
+          "本紙は医療費控除の申告手続きに使用できる正式な「医療費通知（原本）」です。診療明細書とは異なり申告証憑として有効です。",
+          "領収証の代わりとして確定申告書に転記・保管が必要なため、破棄せず大切に保管してください。"
+        ],
+        visual: {
+          kind: "table",
+          headers: ["集計区分", "件数", "自己負担額"],
+          rows: [
+            ["医科・歯科診療", "14件", "¥86,420"],
+            ["調剤薬局", "9件", "¥24,180"],
+            ["年間合計（控除対象）", "23件", "¥110,600"]
+          ],
+          sealText: "原本"
+        },
+        footer: "〇〇健康保険組合 給付課",
+        missMsg: "確定申告で必須の『医療費控除のお知らせ（原本）』を捨ててしまった！"
+      };
+    }
+  },
+  {
+    tier: "subtle",
+    answer: "keep",
+    factory: (baseDate, rng) => {
+      const oldDeadline = formatOffsetDate(baseDate, -randInt(2, 6, rng));
+      const extendedDeadline = formatOffsetDate(baseDate, randInt(4, 14, rng));
+      return {
+        answer: "keep",
+        tricky: true,
+        theme: "theme-official",
+        size: "a4",
+        headerMeta: "奨学生各位 / 学生支援課",
+        title: "奨学金 継続願 提出期限延長のお知らせ",
+        metaLines: [
+          `旧締切：${oldDeadline} → 延長後締切：${extendedDeadline}`,
+          "※未提出の場合、次年度の給付・貸与が停止されます"
+        ],
+        bodyLines: [
+          "システム障害に伴い提出期限を延長しました。延長後の締切までに必ずご提出ください。"
+        ],
+        visual: {
+          kind: "qr-notice",
+          checkItems: [
+            `延長後締切（${extendedDeadline}）までにWeb入力`,
+            "控えの受付番号を本紙へメモして保管"
+          ],
+          qrCaption: "学生ポータル"
+        },
+        footer: "〇〇大学 学生支援課 奨学金係",
+        missMsg: "締切が延長されてまだ有効な『奨学金 継続願』を捨ててしまった！"
+      };
+    }
+  },
+  {
+    tier: "subtle",
+    answer: "keep",
+    factory: (baseDate, rng) => {
+      const holdUntil = formatOffsetDate(baseDate, randInt(2, 9, rng));
+      return {
+        answer: "keep",
+        tricky: true,
+        theme: "theme-invoice",
+        size: "slip",
+        headerMeta: "重要通知 / 本人限定受取",
+        title: "更新クレジットカード 保管・受取のご案内",
+        metaLines: [
+          `郵便局保管期限：${holdUntil}まで`,
+          "お問い合わせ番号：4829-1034-8821"
+        ],
+        bodyLines: [
+          "更新カードをお届けしましたがご不在でした。本紙の番号と本人確認書類で再配達をご依頼ください。"
+        ],
+        visual: {
+          kind: "receipt-barcode",
+          codeText: "4829-1034-8821"
+        },
+        footer: "〇〇カード サービスセンター",
+        missMsg: "保管期限前の『更新カード受取案内』を広告と勘違いして捨ててしまった！"
+      };
+    }
+  },
+  {
+    tier: "subtle",
+    answer: "keep",
+    factory: () => ({
+      answer: "keep",
+      tricky: true,
+      theme: "theme-official",
+      size: "a4",
+      headerMeta: "全世帯配布 / 保存版",
+      title: "緊急避難場所 変更のお知らせ（保存版）",
+      metaLines: [
+        "変更後：第二市民体育館（旧：中央小学校は改修工事中）",
+        "※災害時の確認用として玄関等に保管してください"
+      ],
+      bodyLines: [
+        "今年度より当地区の指定避難場所が変更となりました。ご家族で確認のうえ大切に保管してください。"
+      ],
+      visual: {
+        kind: "map-diagram",
+        stationLabel: "中央駅",
+        venueLabel: "第二市民体育館",
+        checklist: ["新避難場所を確認", "家族の連絡先を記入"]
+      },
+      footer: "〇〇市 防災危機管理課",
+      missMsg: "『保存版の緊急避難場所変更案内』をただの地域便りと思って捨ててしまった！"
+    })
   }
 ];
 
@@ -1435,6 +1693,7 @@ export function generatePrintCatalog(
     tier: entry.tier,
     item: {
       ...entry.factory(baseDate, rng),
+      tier: entry.tier,
       id: `dev-print-${idx + 1}`
     }
   }));
@@ -1448,46 +1707,94 @@ export function generateAllPrints(
   return generatePrintCatalog(baseDate, rng).map((entry) => entry.item);
 }
 
-/** 進行度に応じた難易度カーブと 50:50 の必要/不要バランスで次のプリントを1枚生成する */
+/** 重み付き確率で難易度ティアを1つ抽選する */
+function pickTierByWeights(
+  weights: { readonly basic: number; readonly tricky: number; readonly subtle: number },
+  rng: () => number
+): DifficultyTier {
+  const r = rng();
+  if (r < weights.basic) return "basic";
+  if (r < weights.basic + weights.tricky) return "tricky";
+  return "subtle";
+}
+
+/**
+ * 60秒3フェーズ難易度カーブと 50:50 の必要/不要バランスで次のプリントを1枚生成する
+ * @param baseDate 今日の日付（期限計算の基準）
+ * @param totalSorted これまでの仕分け枚数（elapsedSec 未指定時のフォールバックに使用）
+ * @param previousTitles 直近に出題したタイトル（単一文字列または履歴配列、連続重複回避用）
+ * @param rng 乱数生成器
+ * @param elapsedSec プレイ開始からの経過秒数（0〜60秒）
+ */
 export function generateNextPrint(
   baseDate: Date,
   totalSorted: number,
-  previousTitle: string | null = null,
-  rng: () => number = Math.random
+  previousTitles: string | readonly string[] | null = null,
+  rng: () => number = Math.random,
+  elapsedSec?: number
 ): PrintItem {
-  // 序盤(0〜3枚): basic のみ / 中盤(4〜9枚): basic + tricky / 終盤(10枚〜): 全解禁(subtle含む)
-  const allowedTiers: readonly DifficultyTier[] =
-    totalSorted < 4
-      ? ["basic"]
-      : totalSorted < 10
-        ? ["basic", "tricky"]
-        : ["basic", "tricky", "subtle"];
+  // elapsedSec が未指定の場合は totalSorted から疑似経過秒数を推定（後方互換）
+  const effectiveElapsedSec =
+    elapsedSec ?? (totalSorted < 4 ? 0 : totalSorted < 10 ? 25 : 50);
+
+  const weights = getTierWeights(effectiveElapsedSec);
+  const targetTier = pickTierByWeights(weights, rng);
 
   // 必要・不要を常に50:50バランスで抽選
   const targetAnswer: SortChoice = rng() < 0.5 ? "keep" : "trash";
 
+  const recentSet = new Set<string>(
+    previousTitles === null
+      ? []
+      : typeof previousTitles === "string"
+        ? [previousTitles]
+        : previousTitles
+  );
+
   let pool = PRINT_TEMPLATES.filter(
-    (entry) =>
-      allowedTiers.includes(entry.tier) && entry.answer === targetAnswer
+    (entry) => entry.tier === targetTier && entry.answer === targetAnswer
   );
 
   if (pool.length === 0) {
-    pool = PRINT_TEMPLATES.filter((entry) => allowedTiers.includes(entry.tier));
+    pool = PRINT_TEMPLATES.filter((entry) => entry.tier === targetTier);
+  }
+  if (pool.length === 0) {
+    pool = PRINT_TEMPLATES.filter((entry) => entry.answer === targetAnswer);
   }
 
-  let candidates = pool.map((entry) => entry.factory(baseDate, rng));
+  let candidates = pool.map((entry) => ({
+    tier: entry.tier,
+    data: entry.factory(baseDate, rng)
+  }));
 
-  if (previousTitle !== null) {
-    const filtered = candidates.filter((item) => item.title !== previousTitle);
+  if (recentSet.size > 0) {
+    const filtered = candidates.filter(
+      (candidate) => !recentSet.has(candidate.data.title)
+    );
     if (filtered.length > 0) {
       candidates = filtered;
+    } else {
+      // 同一ティア×正解がすべて直近履歴と被る場合、同正解の他ティアからも未出題を探す
+      const fallbackPool = PRINT_TEMPLATES.filter(
+        (entry) => entry.answer === targetAnswer
+      ).map((entry) => ({
+        tier: entry.tier,
+        data: entry.factory(baseDate, rng)
+      }));
+      const fallbackFiltered = fallbackPool.filter(
+        (candidate) => !recentSet.has(candidate.data.title)
+      );
+      if (fallbackFiltered.length > 0) {
+        candidates = fallbackFiltered;
+      }
     }
   }
 
   const picked = pickOne(candidates, rng);
   seqCounter += 1;
   return {
-    ...picked,
+    ...picked.data,
+    tier: picked.tier,
     id: `print-${seqCounter}-${Math.floor(rng() * 100000)}`
   };
 }
